@@ -389,7 +389,13 @@ class Library {
       thumb = `${versionId}.png`;
       await fs.writeFile(path.join(this.thumbDir, thumb), r.image);
     }
-    this.db.run("UPDATE versions SET meta=?, text=?, thumb=?, pending=? WHERE id=?", [j(r.meta || {}), r.text || "", thumb, r.pending || "", versionId]);
+    const meta = { ...(r.meta || {}) };
+    if (r.derived) {
+      const name = `${versionId}.mesh.stl`;
+      await fs.writeFile(path.join(this.thumbDir, name), r.derived);
+      meta._mesh = name;
+    }
+    this.db.run("UPDATE versions SET meta=?, text=?, thumb=?, pending=? WHERE id=?", [j(meta), r.text || "", thumb, r.pending || "", versionId]);
     if (this.db.get("SELECT kind FROM items WHERE id=?", [v.item_id])?.kind === "other" && r.kind !== "other")
       this.db.run("UPDATE items SET kind=? WHERE id=?", [r.kind, v.item_id]);
     // Assembly check: are the referenced components in the same folder?
@@ -427,7 +433,7 @@ class Library {
   }
 
   listPending() {
-    return this.db.all("SELECT id, relpath, pending FROM versions WHERE pending!=''").map((r) => ({ ...r, abs: this.abs(r.relpath) }));
+    return this.db.all("SELECT id, relpath, pending, meta FROM versions WHERE pending!=''").map((r) => { let m = {}; try { m = JSON.parse(r.meta); } catch {} return { id: r.id, relpath: r.relpath, pending: r.pending, mesh: m._mesh || "", abs: this.abs(r.relpath) }; });
   }
 
   // ── deletion (always with a reason; files go to trash, NAS handled later) ──
@@ -452,6 +458,7 @@ class Library {
     this.db.run("INSERT INTO deletions(ts,project_name,item_name,relpath,trash_path,reason) VALUES(?,?,?,?,?,?)", [now(), project.name, item.name, v.relpath, trash, reason]);
     this.db.run("DELETE FROM versions WHERE id=?", [versionId]);
     await fs.unlink(path.join(this.thumbDir, v.thumb)).catch(() => {});
+    if (v.meta?._mesh) await fs.unlink(path.join(this.thumbDir, v.meta._mesh)).catch(() => {});
     this.log("version.delete", `${v.filename} v${v.version_no}: ${reason}`, project.id, item.id);
     if (!this.listVersions(item.id).length) {
       this.db.run("DELETE FROM items WHERE id=?", [item.id]);
@@ -485,6 +492,67 @@ class Library {
   }
   listDeletions() {
     return this.db.all("SELECT * FROM deletions ORDER BY ts DESC LIMIT 500");
+  }
+
+  // ── bill of materials ─────────────────────────────────────────
+  listBom(projectId) {
+    return this.db.all("SELECT * FROM bom WHERE project_id=? ORDER BY sort, id", [projectId]);
+  }
+  saveBomRow(row) {
+    const cols = ["ref", "part", "qty", "unit", "vendor", "part_no", "cost", "link", "notes", "source_item_id", "sort", "done"];
+    const vals = cols.map((c) => (c === "qty" || c === "cost" ? Number(row[c]) || 0 : c === "done" ? (row[c] ? 1 : 0) : row[c] ?? (c === "source_item_id" ? null : c === "sort" ? 0 : "")));
+    if (row.id) {
+      this.db.run(`UPDATE bom SET ${cols.map((c) => c + "=?").join(",")} WHERE id=?`, [...vals, row.id]);
+      return row.id;
+    }
+    this.db.run(`INSERT INTO bom(project_id,${cols.join(",")}) VALUES(?,${cols.map(() => "?").join(",")})`, [row.project_id, ...vals]);
+    return this.db.lastId();
+  }
+  deleteBomRow(id) {
+    this.db.run("DELETE FROM bom WHERE id=?", [id]);
+  }
+  // Seed rows from assemblies' referenced components (one row per unique name).
+  seedBom(projectId) {
+    const have = new Set(this.listBom(projectId).map((r) => r.part.toLowerCase()));
+    const items = this.listItems(projectId);
+    let added = 0;
+    let sort = this.listBom(projectId).length;
+    for (const it of items) {
+      const refs = it.versions[0]?.meta?.["Referenced components"];
+      if (!Array.isArray(refs)) continue;
+      for (const r of refs) {
+        const part = r.replace(/\.[^.]+$/, "");
+        if (have.has(part.toLowerCase())) continue;
+        have.add(part.toLowerCase());
+        this.saveBomRow({ project_id: projectId, ref: "", part, qty: 1, unit: "ea", source_item_id: it.id, sort: sort++, notes: "from " + it.name });
+        added++;
+      }
+    }
+    // Also one row per CAD part item that isn't referenced by anything.
+    for (const it of items) {
+      if (it.kind !== "cad-part" && it.kind !== "mesh") continue;
+      const part = it.name.replace(/\.[^.]+$/, "");
+      if (have.has(part.toLowerCase())) continue;
+      have.add(part.toLowerCase());
+      this.saveBomRow({ project_id: projectId, ref: "", part, qty: 1, unit: "ea", source_item_id: it.id, sort: sort++ });
+      added++;
+    }
+    if (added) this.log("bom.seed", `${added} rows`, projectId);
+    return added;
+  }
+  bomCsv(projectId) {
+    const rows = this.listBom(projectId);
+    const q = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
+    const head = ["Ref", "Part", "Qty", "Unit", "Vendor", "Part no", "Unit cost", "Line total", "Link", "Notes", "Done"];
+    const lines = [head.map(q).join(",")];
+    let total = 0;
+    for (const r of rows) {
+      const line = (Number(r.qty) || 0) * (Number(r.cost) || 0);
+      total += line;
+      lines.push([r.ref, r.part, r.qty, r.unit, r.vendor, r.part_no, r.cost, line.toFixed(2), r.link, r.notes, r.done ? "yes" : ""].map(q).join(","));
+    }
+    lines.push(["", "TOTAL", "", "", "", "", "", total.toFixed(2), "", "", ""].map(q).join(","));
+    return lines.join("\r\n");
   }
 
   // ── fields ────────────────────────────────────────────────────

@@ -114,6 +114,7 @@ async function goHome() {
         <button class="qa" data-qa="sheet"><span class="qi">▤</span><span><b>Drawing sheet</b><small>title or divider PDF</small></span></button>
         <button class="qa" data-qa="intake"><span class="qi">⇩</span><span><b>Intake</b><small>dump a whole project</small></span></button>
       </div>
+      ${S.watch.count ? `<div class="continue watchcard" id="watch-card"><div class="dim small">Drop folder</div><div class="row"><b style="font-size:16px">${S.watch.count} item${S.watch.count === 1 ? "" : "s"} waiting</b></div><div class="dim small mono" title="${esc(S.watch.path)}">${esc(S.watch.path.split(/[\\/]/).pop())}</div><button class="btn small primary" style="margin-top:8px;align-self:flex-start">Review →</button></div>` : ""}
       ${last ? `<div class="continue" data-p="${last.id}"><div class="dim small">Continue where you left off</div><div class="row"><b style="font-size:16px">${esc(last.name)}</b><span class="pill"><span class="dot" style="background:${STATUS[last.status]?.[1]}"></span>${STATUS[last.status]?.[0]}</span></div><div class="dim small">${last.item_count} files · updated ${fmtDate(last.updated)}</div><button class="btn small primary" style="margin-top:8px;align-self:flex-start">Open →</button></div>` : ""}
     </div>
     <div class="tiles">
@@ -132,7 +133,8 @@ async function goHome() {
     </div>`;
   const H = $("#page-home");
   $$("[data-open]", H).forEach((c) => (c.onclick = () => { const [p, i] = c.dataset.open.split(":"); openProject(+p, +i); }));
-  $$(".pcard, .continue", H).forEach((c) => (c.onclick = () => openProject(+c.dataset.p)));
+  $$(".pcard, .continue[data-p]", H).forEach((c) => (c.onclick = () => openProject(+c.dataset.p)));
+  $("#watch-card", H) && ($("#watch-card", H).onclick = intakeFromWatch);
   $$(".qa", H).forEach((b) => (b.onclick = async () => {
     const a = b.dataset.qa;
     if (a === "new") newProject();
@@ -233,7 +235,8 @@ async function openProject(id, itemId = null) {
   };
   renderProjectHead();
   await loadItems();
-  setTab(S.tab === "export" || S.tab === "history" ? "files" : S.tab);
+  const devTab = new URLSearchParams(location.search).get("tab");
+  setTab(devTab || (S.tab === "export" || S.tab === "history" ? "files" : S.tab));
   selectItem(itemId);
 }
 
@@ -301,6 +304,7 @@ function setTab(name) {
   if (name === "fields") renderProjectFields();
   if (name === "history") renderHistory();
   if (name === "export") renderExport();
+  if (name === "bom") renderBom();
 }
 
 async function renderHistory() {
@@ -326,6 +330,43 @@ function renderExport() {
     progress(null);
     if (r) toast(`Exported ${r.files} files to ${r.dest}`, "ok");
   };
+}
+
+// ── bill of materials tab ───────────────────────────────────────
+async function renderBom() {
+  const rows = await api.listBom(S.projectId);
+  const total = rows.reduce((n, r) => n + (Number(r.qty) || 0) * (Number(r.cost) || 0), 0);
+  const done = rows.filter((r) => r.done).length;
+  const cols = [["ref", "Ref", 60], ["part", "Part", 220], ["qty", "Qty", 60], ["unit", "Unit", 60], ["vendor", "Vendor", 120], ["part_no", "Part no", 120], ["cost", "Unit cost", 90], ["link", "Link", 150], ["notes", "Notes", 200]];
+  $("#tab-bom").innerHTML = `<div class="toolbar">
+      <button class="btn" id="bom-add">＋ Row</button>
+      <button class="btn" id="bom-seed" title="Add a row for every component referenced by the assemblies in this project, plus each CAD part">Seed from files</button>
+      <button class="btn" id="bom-csv">Export CSV</button>
+      <span class="spacer"></span>
+      <span class="muted small">${rows.length} rows · ${done} done · total <b>$${total.toFixed(2)}</b></span></div>
+    <div class="bom-wrap"><table class="bom"><thead><tr><th style="width:30px" title="Ordered / on hand">✓</th>${cols.map(([k, l, w]) => `<th style="width:${w}px">${l}</th>`).join("")}<th style="width:90px">Line</th><th style="width:34px"></th></tr></thead>
+      <tbody>${rows.map((r) => `<tr data-id="${r.id}" class="${r.done ? "done" : ""}"><td><input type="checkbox" data-k="done" ${r.done ? "checked" : ""} style="width:auto"></td>${cols.map(([k]) => `<td><input type="${k === "qty" || k === "cost" ? "number" : "text"}" data-k="${k}" value="${esc(r[k] ?? "")}" ${k === "cost" ? 'step="0.01"' : ""}></td>`).join("")}<td class="mono line">$${((Number(r.qty) || 0) * (Number(r.cost) || 0)).toFixed(2)}</td><td><button class="icon-btn" data-del title="Remove">✕</button></td></tr>`).join("")}</tbody></table>
+      ${rows.length ? "" : '<div class="empty">No parts yet. Add rows by hand, or <b>Seed from files</b> to pull the components your assemblies reference.</div>'}</div>
+    <p class="dim small">Ref is a drawing callout or position number. Link opens in your browser. Tick a row when it is ordered or on hand.</p>`;
+  const T = $("#tab-bom");
+  $("#bom-add", T).onclick = async () => { await api.saveBomRow({ project_id: S.projectId, part: "", qty: 1, unit: "ea", sort: rows.length }); renderBom(); };
+  $("#bom-seed", T).onclick = async () => { const n = await api.seedBom(S.projectId); toast(n ? `Added ${n} rows` : "Nothing new to add", n ? "ok" : ""); renderBom(); };
+  $("#bom-csv", T).onclick = async () => { const r = await api.exportBom(S.projectId); if (r) toast("Saved " + r, "ok"); };
+  $$("tr[data-id]", T).forEach((tr) => {
+    const row = rows.find((r) => r.id === +tr.dataset.id);
+    const save = debounce(async () => {
+      $$("[data-k]", tr).forEach((i) => (row[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value));
+      await api.saveBomRow(row);
+      tr.classList.toggle("done", !!row.done);
+      $(".line", tr).textContent = "$" + ((Number(row.qty) || 0) * (Number(row.cost) || 0)).toFixed(2);
+      const tot = rows.reduce((n, r) => n + (Number(r.qty) || 0) * (Number(r.cost) || 0), 0);
+      $(".toolbar .muted b", T).textContent = "$" + tot.toFixed(2);
+    }, 350);
+    $$("[data-k]", tr).forEach((i) => i.addEventListener("input", save));
+    $("[data-del]", tr).onclick = async () => { await api.deleteBomRow(row.id); renderBom(); };
+    const link = $("[data-k=link]", tr);
+    link.ondblclick = () => { if (/^https?:/.test(link.value)) api.openExternal(link.value); };
+  });
 }
 
 // ── custom fields ──────────────────────────────────────────────
@@ -437,7 +478,7 @@ function selectItem(id, versionId = null) {
   renderInspector();
 }
 function metaRows(meta, depth = 0) {
-  return Object.entries(meta || {}).map(([k, v]) => {
+  return Object.entries(meta || {}).filter(([k]) => !k.startsWith("_")).map(([k, v]) => {
     if (v && typeof v === "object" && !Array.isArray(v)) return `<details ${depth === 0 ? "" : "open"}><summary>${esc(k)} (${Object.keys(v).length})</summary><div class="kv nested">${metaRows(v, depth + 1)}</div></details>`;
     if (Array.isArray(v)) v = v.length > 12 ? v.slice(0, 12).join(", ") + ` … (+${v.length - 12})` : v.join(", ");
     if (typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v)) v = fmtDate(v);
@@ -496,9 +537,9 @@ async function renderInspector() {
   const setPreview = (html) => { prev.innerHTML = html; prev.prepend(closeBtn); };
   if (it.kind === "photo" && ["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg"].includes(ext)) setPreview(`<img src="${url}">`);
   else if (it.kind === "video" && ["mp4", "webm", "mov", "m4v"].includes(ext)) setPreview(`<video src="${url}" controls preload="metadata"></video>`);
-  else if (viewer.canView3D(ext)) {
+  else if (viewer.canView3D(ext) || v.meta?._mesh) {
     setPreview(`<div class="viewer"></div><span class="hint">drag to orbit · wheel to zoom</span>`);
-    viewer.mount($(".viewer", prev), url, ext, dark).then((d) => (S.dispose3d = d)).catch((e) => { console.error("3D preview failed", e); setPreview(v.thumb ? `<img src="${thumbUrl(v.thumb)}">` : kindBadge(it.kind)); toast("3D preview failed: " + e.message, "err"); });
+    viewer.mount($(".viewer", prev), v.meta?._mesh ? thumbUrl(v.meta._mesh) : url, v.meta?._mesh ? "stl" : ext, dark).then((d) => (S.dispose3d = d)).catch((e) => { console.error("3D preview failed", e); setPreview(v.thumb ? `<img src="${thumbUrl(v.thumb)}">` : kindBadge(it.kind)); toast("3D preview failed: " + e.message, "err"); });
   } else if (ext === "pdf") {
     setPreview(`<canvas></canvas><span class="hint">page 1</span>`);
     viewer.renderPdfPage($("canvas", prev), url, 1, 700).catch(() => {});
@@ -580,7 +621,7 @@ async function runPending() {
       const url = fileUrl(p.relpath);
       try {
         let result = null;
-        if (p.pending === "mesh") result = { image: await viewer.renderThumb(url, ext) };
+        if (p.pending === "mesh") result = { image: await viewer.renderThumb(p.mesh ? thumbUrl(p.mesh) : url, p.mesh ? "stl" : ext) };
         else if (p.pending === "pdf") result = await viewer.pdfThumbAndText(url);
         else if (p.pending === "video") result = await viewer.videoThumb(url);
         await api.completePending(p.id, result || { meta: { Preview: "unavailable" } });
@@ -784,7 +825,13 @@ async function renderStructInfo() {
 }
 
 // ── intake page (dump files, get sorted projects) ───────────────
-S.intake = { plan: null, opts: { split: true, sortIntoSubdirs: false, skipDuplicates: true }, sources: [] };
+S.intake = { plan: null, opts: { split: true, sortIntoSubdirs: false, skipDuplicates: true }, sources: [], fromWatch: false };
+S.watch = { path: "", count: 0, sources: [] };
+async function intakeFromWatch() {
+  S.intake.fromWatch = true;
+  await intakePlan(S.watch.sources);
+  goIntake();
+}
 
 async function goIntake() {
   showPage("intake");
@@ -793,6 +840,7 @@ async function goIntake() {
 }
 
 async function intakePlan(sources) {
+  if (!S.watch.sources.includes(sources[0])) S.intake.fromWatch = false;
   S.intake.sources = sources;
   progress({ label: "Scanning", done: 0, total: 0 });
   try {
@@ -887,7 +935,7 @@ async function intakeRun() {
   const btn = $("#in-go");
   btn.disabled = true;
   try {
-    const r = await api.intakeRun(P.projects, { skipDuplicates: S.intake.opts.skipDuplicates });
+    const r = await api.intakeRun(P.projects, { skipDuplicates: S.intake.opts.skipDuplicates, fromWatch: S.intake.fromWatch });
     progress(null);
     await loadProjects();
     const m = modal(`<h2>Import finished</h2><div class="kv"><div class="k">Projects</div><div class="v">${r.projects}</div><div class="k">Files</div><div class="v">${r.files}</div><div class="k">Versions</div><div class="v">${r.versions}</div><div class="k">Duplicates skipped</div><div class="v">${r.duplicates}</div></div>
@@ -911,6 +959,7 @@ async function goSettings() {
     <div class="card-sec"><h2>Library</h2>
       <div class="field"><label>Library folder (local, the master copy)</label><div class="row"><input type="text" id="s-lib" value="${esc(s.libraryPath)}" /><button class="btn" id="s-lib-browse">Browse…</button><button class="btn" id="s-lib-open">Open</button></div></div>
       <div class="field"><label>NAS mirror folder (backup target)</label><div class="row"><input type="text" id="s-nas" value="${esc(s.nasPath)}" /><button class="btn" id="s-nas-browse">Browse…</button></div><span class="dim small">A UNC path like \\\\192.168.1.204\\share\\folder. Created if missing.</span></div>
+      <div class="field"><label>Drop folder (watched; anything placed here is queued for Intake)</label><div class="row"><input type="text" id="s-watch" value="${esc(s.watchPath || "")}" placeholder="e.g. \\\\192.168.1.204\\Apocrypha_Main_Pool\\Libary_Pool\\_Drop for ProjectVault" /><button class="btn" id="s-watch-browse">Browse…</button></div><span class="dim small">Imported items are moved into <span class="mono">_imported/&lt;date&gt;</span> inside it. Leave blank to turn off.</span></div>
       <label class="row" style="margin:0"><input type="checkbox" id="s-boq" ${s.backupOnQuit ? "checked" : ""} style="width:auto" /> Run backup when the app closes</label>
       <div class="row" style="margin-top:10px"><button class="btn primary" id="s-save">Save</button><span class="dim small">Last backup: ${s.lastBackup ? fmtDate(s.lastBackup) : "never"}</span></div>
     </div>
@@ -934,10 +983,11 @@ async function goSettings() {
   const P = $("#page-settings");
   $("#s-lib-browse", P).onclick = async () => { const p = await api.pickFolder({ title: "Choose the library folder", defaultPath: s.libraryPath }); if (p) $("#s-lib", P).value = p; };
   $("#s-lib-open", P).onclick = () => api.openPath("");
+  $("#s-watch-browse", P).onclick = async () => { const p = await api.pickFolder({ title: "Choose the drop folder", defaultPath: s.watchPath }); if (p) $("#s-watch", P).value = p; };
   $("#s-nas-browse", P).onclick = async () => { const p = await api.pickFolder({ title: "Choose the NAS mirror folder", defaultPath: s.nasPath }); if (p) $("#s-nas", P).value = p; };
   $("#s-save", P).onclick = async () => {
     const libraryPath = $("#s-lib", P).value.trim();
-    S.settings = await api.setSettings({ nasPath: $("#s-nas", P).value.trim(), backupOnQuit: $("#s-boq", P).checked });
+    S.settings = await api.setSettings({ nasPath: $("#s-nas", P).value.trim(), watchPath: $("#s-watch", P).value.trim(), backupOnQuit: $("#s-boq", P).checked });
     toast("Saved", "ok");
     if (libraryPath && libraryPath !== S.settings.libraryPath) await openLibrary(libraryPath);
   };
@@ -1109,6 +1159,8 @@ async function boot() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") { e.preventDefault(); newProject(); }
   });
   api.on("progress", progress);
+  api.on("watch:state", (s) => { const had = S.watch.count; S.watch = s; if (s.count && s.count !== had) toast(`${s.count} item${s.count === 1 ? "" : "s"} waiting in the drop folder`); if (S.page === "home") goHome(); });
+  api.watchState().then((s) => (S.watch = s || S.watch));
   api.on("update:status", (s) => {
     if (s?.state === "ready") { toast("Update downloaded; it installs when you close ProjectVault", "ok"); $("#s-install")?.classList.remove("hidden"); }
   });

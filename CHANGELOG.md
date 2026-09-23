@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-09-23
+
+- STEP and IGES files render in the 3D viewer and get real thumbnails (OpenCascade via WebAssembly, no native build). Files added before this release get a mesh after Settings → Re-read all files.
+- Bill of materials tab per project: ref, part, qty, unit, vendor, part number, unit cost, link, notes, done tick, line and grand totals. Seed from files pulls the components your assemblies reference plus each CAD part. Export CSV.
+- Drop folder: set a watched folder in Settings. Anything placed in it is planned once writes settle; Home shows a card with the count and a Review button that opens Intake with the plan ready. Imported items are moved into _imported/<date> inside the drop folder.
+
 ## [0.4.0] - 2026-09-23
 
 - Intake page: drop a folder, files, or a whole NAS tree. Sub-folders with CAD inside become their own projects, name-stem files group into projects, `v1 / v2 / (3) / rev B` and same-name copies in old/ folders become versions, junk (Thumbs.db, lock files, empty files) is skipped, and the destination folder and status are guessed from your existing tree. A review screen lets you rename, re-folder, merge, or uncheck anything before a single file is copied. Duplicates already in the library are skipped by content hash.

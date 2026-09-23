@@ -11,6 +11,9 @@ const health = require("./health");
 const exporter = require("./export");
 const sheets = require("./sheets");
 const intake = require("./intake");
+const { Watcher } = require("./watch");
+let watchState = { path: "", count: 0, sources: [] };
+const watcher = new Watcher({ onChange: (s) => { watchState = s; send("watch:state", s); } });
 
 const isDev = process.argv.includes("--dev") || !app.isPacked;
 // A from-source run keeps its own settings and single-instance lock so
@@ -52,7 +55,7 @@ function createWindow() {
     },
   });
   const q = {};
-  for (const a of process.argv) { const m = /^--(item|page|sel|src)=(.+)$/.exec(a); if (m && isDev) q[m[1]] = m[2]; }
+  for (const a of process.argv) { const m = /^--(item|page|sel|src|tab)=(.+)$/.exec(a); if (m && isDev) q[m[1]] = m[2]; }
   win.loadFile(path.join(__dirname, "..", "renderer", "index.html"), Object.keys(q).length ? { query: q } : undefined);
   win.once("ready-to-show", () => win.show());
   if (isDev) {
@@ -86,6 +89,7 @@ async function openLibrary(root) {
   fs.mkdirSync(root, { recursive: true });
   lib = await Library.open(root);
   settings.set({ libraryPath: root });
+  watcher.start(settings.get().watchPath || "").catch((err) => console.error("watch", err));
   return libraryInfo();
 }
 
@@ -104,6 +108,7 @@ ipcMain.handle("settings:get", () => settings.get());
 ipcMain.handle("settings:set", (_e, patch) => {
   const before = settings.get();
   const after = settings.set(patch);
+  if ("watchPath" in patch && patch.watchPath !== before.watchPath) watcher.start(lib ? patch.watchPath : "").catch((err) => console.error("watch", err));
   if (patch.theme && patch.theme !== before.theme) {
     const dark = patch.theme !== "light";
     nativeTheme.themeSource = dark ? "dark" : "light";
@@ -269,7 +274,21 @@ ipcMain.handle("intake:plan", async (_e, sources, opts) => {
 ipcMain.handle("intake:run", async (_e, planned, opts) => {
   const r = await intake.run(need(), planned, { ...opts, onProgress: (p) => send("progress", p) });
   send("progress", null);
+  if (opts?.fromWatch && !r.errors.length) await watcher.archive(planned.filter((p) => p.include).map((p) => p.source).filter(Boolean));
   return r;
+});
+ipcMain.handle("watch:state", () => watchState);
+ipcMain.handle("bom:list", (_e, pid) => need().listBom(pid));
+ipcMain.handle("bom:save", (_e, row) => need().saveBomRow(row));
+ipcMain.handle("bom:delete", (_e, id) => need().deleteBomRow(id));
+ipcMain.handle("bom:seed", (_e, pid) => need().seedBom(pid));
+ipcMain.handle("bom:export", async (_e, pid) => {
+  const l = need();
+  const p = l.getProject(pid);
+  const r = await dialog.showSaveDialog(win, { title: "Export bill of materials", defaultPath: path.join(app.getPath("documents"), safeFile(p.name) + " BOM.csv"), filters: [{ name: "CSV", extensions: ["csv"] }] });
+  if (r.canceled) return null;
+  fs.writeFileSync(r.filePath, "\ufeff" + l.bomCsv(pid));
+  return r.filePath;
 });
 
 ipcMain.handle("win:minimize", () => win.minimize());

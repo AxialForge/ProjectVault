@@ -65,6 +65,7 @@ src/main/
     text.js        STEP, DXF, G-code, KiCad, plain text
     image.js       EXIF + nativeImage thumbnails
 src/main/
+  watch.js         chokidar watcher on settings.watchPath; emits watch:state; archive() after import
   intake.js        dump -> plan (pure, tested) -> run (through addFile); version parsing, junk rules, folder suggestion
   health.js        library consistency check (catalogue vs disk), read-only
   export.js        project -> zip (files, _versions, thumbs, project.json, README)
@@ -103,6 +104,10 @@ matches its container (OLE, zip, text). Nothing else needs to change; the
 inspector renders whatever `meta` contains (nested objects become collapsible).
 
 ## Gotchas / constraints
+
+- **Meta keys starting with `_` are internal** (`_mesh` = derived STL filename
+  in the thumb dir). `metaRows` hides them; extractors must not emit user
+  data under such keys. The occt wasm must be listed in `asarUnpack`.
 
 - **`String.prototype.replace` eats `$`.** The patch scripts that splice code
   into app.js turned every `$(` into `$(` because `$` is a replacement

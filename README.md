@@ -19,6 +19,10 @@ one-way mirror to a NAS.
 - **Intake** takes a whole project dump, or your entire old NAS tree, and
   proposes projects, folders, versions and file sorting for you to review
   before anything is copied.
+- **Bill of materials** per project, seeded from what your assemblies
+  reference, with vendor, part number, cost, link and totals; CSV export.
+- **Drop folder.** Point Settings at a watched folder; whatever lands there is
+  queued for Intake and Home tells you how much is waiting.
 - **Folders** go as deep as you like (`Furniture › 2nd Bedroom › Main Shelf`),
   the project is always the last step, and the Structure page lets you build,
   rename, and rearrange the tree by drag and drop. Disk folders follow.
@@ -62,6 +66,12 @@ extracted from the file.
 **Intake.** Drop a folder and review the proposed projects, folders and versions.
 
 ![Intake plan](docs/screenshots/intake.png)
+
+**STEP in the 3D viewer** and the **bill of materials** tab.
+
+![STEP viewer](docs/screenshots/step-viewer.png)
+
+![Bill of materials](docs/screenshots/bom.png)
 
 **Structure.** The folder tree editor: drag projects and folders, rename, add
 sub-folders, see what is on disk and on the NAS.
@@ -116,7 +126,7 @@ extracted.
 | CAD part | sldprt, ipt, f3d, FCStd | embedded thumbnail | properties, body count |
 | CAD assembly | sldasm, iam, f3z | embedded thumbnail | referenced parts, missing-part check |
 | Drawing | slddrw, idw, dxf | thumbnail (OLE) | layers, entity counts |
-| Exchange | step/stp, iges | icon | author, system, products, solids, faces |
+| Exchange | step/stp, iges/igs | rendered 3D, interactive viewer | author, system, products, bodies, triangles |
 | Mesh | stl, obj, 3mf | rendered 3D, interactive viewer | size, triangles, volume |
 | Electronics | kicad_pcb, kicad_sch | icon | footprints, nets, layers, board size |
 | G-code | gcode, gco, nc | slicer thumbnail | slicer, print time, filament, material |

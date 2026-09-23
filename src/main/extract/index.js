@@ -11,6 +11,21 @@ const mesh = require("./mesh");
 const containers = require("./containers");
 const text = require("./text");
 const image = require("./image");
+const step3d = require("./step3d");
+
+async function exchange(b, ext) {
+  const r = /^ig/i.test(ext) ? { meta: { Format: "IGES" } } : text.step(b);
+  try {
+    const t = await step3d.tessellate(b, ext);
+    r.meta = { ...r.meta, Triangles: t.triangles, Bodies: t.bodies };
+    if (t.names.length && !r.meta["Product names"]) r.meta["Body names"] = t.names;
+    r.derived = t.stl;
+    r.pending = "mesh";
+  } catch (err) {
+    r.meta = { ...r.meta, "3D preview": "unavailable (" + err.message + ")" };
+  }
+  return r;
+}
 
 const KINDS = {
   "cad-part": ["sldprt", "ipt", "f3d", "fcstd", "prt", "x_t", "x_b", "sat", "par", "catpart"],
@@ -49,8 +64,10 @@ const HANDLERS = {
   "3mf": (b) => ({ ...containers.threeMf(b), pending: "mesh" }),
   stl: (b) => ({ meta: mesh.stl(b), pending: "mesh" }),
   obj: (b) => ({ meta: mesh.obj(b), pending: "mesh" }),
-  step: (b) => text.step(b),
-  stp: (b) => text.step(b),
+  step: exchange,
+  stp: exchange,
+  iges: exchange,
+  igs: exchange,
   dxf: (b) => text.dxf(b),
   gcode: (b) => text.gcode(b),
   gco: (b) => text.gcode(b),

@@ -300,6 +300,18 @@ h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spac
 .in-file { display: flex; gap: 8px; align-items: center; padding: 3px 4px; font-size: 12.5px; }
 .in-file .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ── bom ──────────────────────────────────────────────────── */
+.bom-wrap { overflow: auto; flex: 1; }
+table.bom { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+table.bom th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-3); padding: 6px 6px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); }
+table.bom td { padding: 2px 3px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.bom td input { padding: 5px 7px; border-color: transparent; background: transparent; }
+table.bom td input:hover { border-color: var(--line); }
+table.bom td input:focus { background: var(--bg-3); border-color: var(--accent); }
+table.bom tr.done td { opacity: 0.55; }
+table.bom tr.done td:nth-child(3) input { text-decoration: line-through; }
+.watchcard { border-color: var(--accent-2); }
+
 /* ── settings / tools ─────────────────────────────────────── */
 .settings { max-width: 860px; }
 .card-sec { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 14px; }

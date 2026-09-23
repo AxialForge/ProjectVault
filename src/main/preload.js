@@ -60,6 +60,12 @@ contextBridge.exposeInMainWorld("api", {
   sheetPdf: invoke("sheets:pdf"),
   sheetSave: invoke("sheets:save"),
   intakePlan: invoke("intake:plan"),
+  watchState: invoke("watch:state"),
+  listBom: invoke("bom:list"),
+  saveBomRow: invoke("bom:save"),
+  deleteBomRow: invoke("bom:delete"),
+  seedBom: invoke("bom:seed"),
+  exportBom: invoke("bom:export"),
   intakeRun: invoke("intake:run"),
   // window
   minimize: invoke("win:minimize"),
@@ -69,7 +75,7 @@ contextBridge.exposeInMainWorld("api", {
   // drag & drop: real paths for dropped File objects
   pathFor: (file) => webUtils.getPathForFile(file),
   on: (channel, fn) => {
-    const ok = ["progress", "backup:progress", "update:status", "library:changed"];
+    const ok = ["progress", "backup:progress", "update:status", "library:changed", "watch:state"];
     if (!ok.includes(channel)) return () => {};
     const handler = (_e, data) => fn(data);
     ipcRenderer.on(channel, handler);
