@@ -522,7 +522,7 @@ class Library {
       if (!Array.isArray(refs)) continue;
       for (const r of refs) {
         const part = r.replace(/\.[^.]+$/, "");
-        if (have.has(part.toLowerCase())) continue;
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(part) || have.has(part.toLowerCase())) continue;
         have.add(part.toLowerCase());
         this.saveBomRow({ project_id: projectId, ref: "", part, qty: 1, unit: "ea", source_item_id: it.id, sort: sort++, notes: "from " + it.name });
         added++;
