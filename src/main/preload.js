@@ -59,6 +59,8 @@ contextBridge.exposeInMainWorld("api", {
   exportProject: invoke("projects:export"),
   sheetPdf: invoke("sheets:pdf"),
   sheetSave: invoke("sheets:save"),
+  intakePlan: invoke("intake:plan"),
+  intakeRun: invoke("intake:run"),
   // window
   minimize: invoke("win:minimize"),
   toggleMaximize: invoke("win:maximize"),

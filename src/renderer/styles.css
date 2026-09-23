@@ -281,6 +281,25 @@ h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spac
 .st-plist .result { padding: 6px 8px; }
 .legend span { margin-right: 10px; }
 
+/* ── intake ───────────────────────────────────────────────── */
+.intake-drop { max-width: 640px; margin: 40px auto; text-align: center; border: 2px dashed var(--line); border-radius: 18px; padding: 36px 30px; }
+.intake-drop.over { border-color: var(--accent); background: rgba(124,140,255,0.06); }
+.intake-opts { text-align: left; margin: 18px auto 8px; display: inline-flex; flex-direction: column; gap: 6px; }
+.intake-opts label { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.intake-opts input { width: auto; }
+.intake-head { margin-bottom: 10px; }
+.intake-list { display: flex; flex-direction: column; gap: 8px; }
+.in-proj { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+.in-proj.off { opacity: 0.5; }
+.in-row { display: flex; gap: 8px; align-items: center; }
+.in-row .in-name { flex: 1; font-weight: 600; }
+.in-row select { width: auto; }
+.in-sub { margin: 6px 0 0 26px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.in-files { display: none; margin: 8px 0 0 26px; border-top: 1px solid var(--line); padding-top: 6px; }
+.in-proj.open .in-files { display: block; }
+.in-file { display: flex; gap: 8px; align-items: center; padding: 3px 4px; font-size: 12.5px; }
+.in-file .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ── settings / tools ─────────────────────────────────────── */
 .settings { max-width: 860px; }
 .card-sec { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 14px; }

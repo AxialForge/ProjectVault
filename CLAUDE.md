@@ -65,6 +65,7 @@ src/main/
     text.js        STEP, DXF, G-code, KiCad, plain text
     image.js       EXIF + nativeImage thumbnails
 src/main/
+  intake.js        dump -> plan (pure, tested) -> run (through addFile); version parsing, junk rules, folder suggestion
   health.js        library consistency check (catalogue vs disk), read-only
   export.js        project -> zip (files, _versions, thumbs, project.json, README)
   sheets.js        HTML -> PDF via hidden BrowserWindow (Letter/Ledger) for add-ins

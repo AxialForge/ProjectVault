@@ -16,6 +16,9 @@ one-way mirror to a NAS.
   (never linked), so the folder is self-contained and can be mirrored anywhere.
   Files keep their original names at the top of the project folder so CAD
   assemblies still find their parts.
+- **Intake** takes a whole project dump, or your entire old NAS tree, and
+  proposes projects, folders, versions and file sorting for you to review
+  before anything is copied.
 - **Folders** go as deep as you like (`Furniture › 2nd Bedroom › Main Shelf`),
   the project is always the last step, and the Structure page lets you build,
   rename, and rearrange the tree by drag and drop. Disk folders follow.
@@ -55,6 +58,10 @@ the files themselves; STL, OBJ and 3MF open in a rotatable viewer on the right.
 extracted from the file.
 
 ![Fusion 360 file selected](docs/screenshots/project-fusion.png)
+
+**Intake.** Drop a folder and review the proposed projects, folders and versions.
+
+![Intake plan](docs/screenshots/intake.png)
 
 **Structure.** The folder tree editor: drag projects and folders, rename, add
 sub-folders, see what is on disk and on the NAS.

@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-09-23
+
+- Intake page: drop a folder, files, or a whole NAS tree. Sub-folders with CAD inside become their own projects, name-stem files group into projects, `v1 / v2 / (3) / rev B` and same-name copies in old/ folders become versions, junk (Thumbs.db, lock files, empty files) is skipped, and the destination folder and status are guessed from your existing tree. A review screen lets you rename, re-folder, merge, or uncheck anything before a single file is copied. Duplicates already in the library are skipped by content hash.
+- Home quick action for Intake.
+
 ## [0.3.0] - 2026-09-12
 
 - Folders are real: any depth, empty folders allowed, notes per folder.

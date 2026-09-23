@@ -10,6 +10,7 @@ const updater = require("./updater");
 const health = require("./health");
 const exporter = require("./export");
 const sheets = require("./sheets");
+const intake = require("./intake");
 
 const isDev = process.argv.includes("--dev") || !app.isPacked;
 // A from-source run keeps its own settings and single-instance lock so
@@ -51,7 +52,7 @@ function createWindow() {
     },
   });
   const q = {};
-  for (const a of process.argv) { const m = /^--(item|page|sel)=(.+)$/.exec(a); if (m && isDev) q[m[1]] = m[2]; }
+  for (const a of process.argv) { const m = /^--(item|page|sel|src)=(.+)$/.exec(a); if (m && isDev) q[m[1]] = m[2]; }
   win.loadFile(path.join(__dirname, "..", "renderer", "index.html"), Object.keys(q).length ? { query: q } : undefined);
   win.once("ready-to-show", () => win.show());
   if (isDev) {
@@ -256,8 +257,20 @@ ipcMain.handle("sheets:save", async (_e, { html, opts, projectId, filename }) =>
   return { path: r.filePath };
 });
 function safeFile(s) {
-  return String(s).replace(/[<>:"/\|?* -]/g, "-").trim() || "export";
+  return String(s).replace(/[<>:"/\|?*\x00-\x1f]/g, "-").trim() || "export";
 }
+
+ipcMain.handle("intake:plan", async (_e, sources, opts) => {
+  const l = need();
+  const existing = {};
+  for (const p of l.listProjects()) (existing[p.category || ""] ||= []).push(p.name);
+  return intake.plan(sources, { ...opts, existing });
+});
+ipcMain.handle("intake:run", async (_e, planned, opts) => {
+  const r = await intake.run(need(), planned, { ...opts, onProgress: (p) => send("progress", p) });
+  send("progress", null);
+  return r;
+});
 
 ipcMain.handle("win:minimize", () => win.minimize());
 ipcMain.handle("win:maximize", () => (win.isMaximized() ? win.unmaximize() : win.maximize()));

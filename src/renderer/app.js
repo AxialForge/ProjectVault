@@ -112,7 +112,7 @@ async function goHome() {
         <button class="qa" data-qa="add"><span class="qi">⇩</span><span><b>Add files</b><small>${last ? "to " + esc(last.name) : "pick a project"}</small></span></button>
         <button class="qa" data-qa="backup"><span class="qi">⇪</span><span><b>Backup to NAS</b><small class="${backupCls}">${backupTxt}</small></span></button>
         <button class="qa" data-qa="sheet"><span class="qi">▤</span><span><b>Drawing sheet</b><small>title or divider PDF</small></span></button>
-        <button class="qa" data-qa="search"><span class="qi">⌕</span><span><b>Search</b><small>Ctrl+K</small></span></button>
+        <button class="qa" data-qa="intake"><span class="qi">⇩</span><span><b>Intake</b><small>dump a whole project</small></span></button>
       </div>
       ${last ? `<div class="continue" data-p="${last.id}"><div class="dim small">Continue where you left off</div><div class="row"><b style="font-size:16px">${esc(last.name)}</b><span class="pill"><span class="dot" style="background:${STATUS[last.status]?.[1]}"></span>${STATUS[last.status]?.[0]}</span></div><div class="dim small">${last.item_count} files · updated ${fmtDate(last.updated)}</div><button class="btn small primary" style="margin-top:8px;align-self:flex-start">Open →</button></div>` : ""}
     </div>
@@ -137,7 +137,7 @@ async function goHome() {
     const a = b.dataset.qa;
     if (a === "new") newProject();
     else if (a === "backup") openBackup();
-    else if (a === "search") { $("#search").focus(); $("#search").select(); }
+    else if (a === "intake") goIntake();
     else if (a === "sheet") { if (last) S.project = await api.getProject(last.id); goTools("sheets"); }
     else if (a === "add") {
       if (!last) return toast("Open a project first, then add files to it");
@@ -783,6 +783,124 @@ async function renderStructInfo() {
   }
 }
 
+// ── intake page (dump files, get sorted projects) ───────────────
+S.intake = { plan: null, opts: { split: true, sortIntoSubdirs: false, skipDuplicates: true }, sources: [] };
+
+async function goIntake() {
+  showPage("intake");
+  $("#title").textContent = "Intake";
+  renderIntake();
+}
+
+async function intakePlan(sources) {
+  S.intake.sources = sources;
+  progress({ label: "Scanning", done: 0, total: 0 });
+  try {
+    S.intake.plan = await api.intakePlan(sources, S.intake.opts);
+  } catch (err) {
+    toast("Scan failed: " + err.message, "err");
+  }
+  progress(null);
+  renderIntake();
+}
+
+function renderIntake() {
+  const page = $("#page-intake");
+  const P = S.intake.plan;
+  const o = S.intake.opts;
+  if (!P) {
+    page.innerHTML = `<div class="intake-drop" id="in-drop">
+      <div class="qi" style="width:52px;height:52px;font-size:26px;margin:0 auto 10px">⇩</div>
+      <h2>Drop a project here</h2>
+      <p class="muted">Drop a folder, a bunch of files, or a whole tree from your NAS. ProjectVault works out the projects, groups versions, sorts the files, and shows you the plan before anything is copied.</p>
+      <div class="row" style="justify-content:center"><button class="btn primary" id="in-folder">Choose folder…</button><button class="btn" id="in-files">Choose files…</button></div>
+      <div class="intake-opts">
+        <label><input type="checkbox" id="in-split" ${o.split ? "checked" : ""}> Split sub-folders that look like their own project</label>
+        <label><input type="checkbox" id="in-sort" ${o.sortIntoSubdirs ? "checked" : ""}> Sort photos, docs and print files into sub-folders (CAD stays at the top)</label>
+        <label><input type="checkbox" id="in-dupes" ${o.skipDuplicates ? "checked" : ""}> Skip files already in the library (same content)</label>
+      </div>
+      <p class="dim small">How it decides: a folder with CAD or mesh files directly inside it is a project. <span class="mono">Bracket v1 / v2 / (3) / rev B</span> become one file with versions. Thumbs.db, lock files and empty files are skipped. Names and destination folders are guesses; fix them on the next screen.</p>
+    </div>`;
+    const dz = $("#in-drop");
+    dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("over"); };
+    dz.ondragleave = (e) => { if (!dz.contains(e.relatedTarget)) dz.classList.remove("over"); };
+    dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("over"); const paths = [...e.dataTransfer.files].map((f) => api.pathFor(f)).filter(Boolean); if (paths.length) intakePlan(paths); };
+    $("#in-folder").onclick = async () => { const f = await api.pickFolder({ title: "Choose a folder to import" }); if (f) intakePlan([f]); };
+    $("#in-files").onclick = async () => { const f = await api.pickFiles({ title: "Choose files to import" }); if (f.length) intakePlan(f); };
+    $("#in-split").onchange = (e) => (o.split = e.target.checked);
+    $("#in-sort").onchange = (e) => (o.sortIntoSubdirs = e.target.checked);
+    $("#in-dupes").onchange = (e) => (o.skipDuplicates = e.target.checked);
+    return;
+  }
+  const inc = P.projects.filter((p) => p.include);
+  const files = inc.reduce((n, p) => n + p.items.filter((i) => i.include).length, 0);
+  const versions = inc.reduce((n, p) => n + p.items.filter((i) => i.include).reduce((m, i) => m + i.versions.length, 0), 0);
+  page.innerHTML = `<div class="intake-head row">
+      <div><b>${inc.length} project${inc.length === 1 ? "" : "s"}</b> · ${files} files · ${versions} versions${P.skipped.length ? ` · <span class="dim">${P.skipped.length} skipped</span>` : ""}</div>
+      <span class="spacer"></span>
+      <button class="btn small" id="in-rescan">Re-scan</button><button class="btn small" id="in-back">Start over</button>
+      <button class="btn primary" id="in-go" ${inc.length ? "" : "disabled"}>Import ${inc.length} project${inc.length === 1 ? "" : "s"}</button></div>
+    <div class="intake-list">${P.projects.map(intakeProjectCard).join("")}</div>
+    ${P.skipped.length ? `<details class="card-sec" style="margin-top:10px"><summary class="small">Skipped (${P.skipped.length})</summary><div class="report" style="margin-top:6px">${P.skipped.map((s) => esc(s.rel) + "  —  " + esc(s.reason)).join("\n")}</div></details>` : ""}`;
+  $("#in-back").onclick = () => { S.intake.plan = null; renderIntake(); };
+  $("#in-rescan").onclick = () => intakePlan(S.intake.sources);
+  $("#in-go").onclick = intakeRun;
+  $$(".in-proj", page).forEach((card) => {
+    const p = P.projects.find((x) => x.id === +card.dataset.id);
+    $("[data-inc]", card).onchange = (e) => { p.include = e.target.checked; renderIntake(); };
+    $("[data-name]", card).oninput = (e) => (p.name = e.target.value);
+    bindFolderSelect($("[data-folder]", card), (v) => (p.folder = v));
+    $("[data-status]", card).onchange = (e) => (p.status = e.target.value);
+    $("[data-merge]", card).onchange = (e) => {
+      const target = P.projects.find((x) => x.id === +e.target.value);
+      if (!target) return;
+      target.items.push(...p.items);
+      P.projects.splice(P.projects.indexOf(p), 1);
+      target.fileCount += p.fileCount; target.bytes += p.bytes;
+      renderIntake();
+    };
+    $$("[data-item]", card).forEach((cb) => (cb.onchange = (e) => { p.items[+cb.dataset.item].include = e.target.checked; }));
+    $("[data-toggle]", card).onclick = () => card.classList.toggle("open");
+  });
+}
+
+function intakeProjectCard(p) {
+  const P = S.intake.plan;
+  const kinds = Object.entries(p.kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<span class="pill" style="padding:1px 7px"><span class="kind">${KIND_LABEL[k]?.[0] || k}</span>${n}</span>`).join(" ");
+  const others = P.projects.filter((x) => x.id !== p.id);
+  return `<div class="in-proj ${p.include ? "" : "off"}" data-id="${p.id}">
+    <div class="in-row">
+      <input type="checkbox" data-inc ${p.include ? "checked" : ""} style="width:auto" />
+      <input type="text" data-name value="${esc(p.name)}" class="in-name" />
+      <select data-folder style="width:220px">${folderOptions(p.folder)}</select>
+      <select data-status style="width:130px">${Object.entries(STATUS).map(([k, [l]]) => `<option value="${k}" ${p.status === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <select data-merge style="width:150px" title="Merge this into another proposed project"><option value="">Merge into…</option>${others.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select>
+      <button class="icon-btn" data-toggle title="Show files">▾</button>
+    </div>
+    <div class="in-sub dim small"><span class="mono">${esc(p.source || "dropped files")}</span> · ${p.fileCount} files · ${fmtBytes(p.bytes)} · newest ${fmtDate(p.newest)} · ${kinds}</div>
+    <div class="in-files">${p.items.map((it, i) => `<label class="in-file"><input type="checkbox" data-item="${i}" ${it.include ? "checked" : ""} style="width:auto" /><span class="kind">${KIND_LABEL[it.kind]?.[0] || "FILE"}</span><span class="nm">${esc(it.subdir ? it.subdir + "/" : "")}${esc(it.name)}</span>${it.versions.length > 1 ? `<span class="vchip small" style="padding:1px 8px">${it.versions.length} versions: ${esc(it.versions.map((v) => v.name).join(" → "))}</span>` : ""}<span class="spacer"></span><span class="dim">${fmtBytes(it.versions.reduce((n, v) => n + v.size, 0))}</span></label>`).join("")}</div>
+  </div>`;
+}
+
+async function intakeRun() {
+  const P = S.intake.plan;
+  const btn = $("#in-go");
+  btn.disabled = true;
+  try {
+    const r = await api.intakeRun(P.projects, { skipDuplicates: S.intake.opts.skipDuplicates });
+    progress(null);
+    await loadProjects();
+    const m = modal(`<h2>Import finished</h2><div class="kv"><div class="k">Projects</div><div class="v">${r.projects}</div><div class="k">Files</div><div class="v">${r.files}</div><div class="k">Versions</div><div class="v">${r.versions}</div><div class="k">Duplicates skipped</div><div class="v">${r.duplicates}</div></div>
+      ${r.errors.length ? `<div class="report">${r.errors.map(esc).join("\n")}</div>` : ""}
+      <div class="foot"><button class="btn primary" data-close>Done</button></div>`);
+    $("[data-close]", m.el).addEventListener("click", () => { S.intake.plan = null; goStructure(); });
+    runPending();
+  } catch (err) {
+    toast("Import failed: " + err.message, "err");
+    btn.disabled = false;
+  }
+}
+
 // ── settings page ──────────────────────────────────────────────
 async function goSettings() {
   showPage("settings");
@@ -961,6 +1079,7 @@ async function boot() {
   $("[data-nav=home]").onclick = goHome;
   $("[data-nav=tools]").onclick = () => goTools();
   $("[data-nav=structure]").onclick = () => goStructure();
+  $("[data-nav=intake]").onclick = goIntake;
   $("[data-nav=settings]").onclick = goSettings;
   $("#btn-new-project").onclick = newProject;
   $("#btn-backup").onclick = openBackup;
@@ -999,6 +1118,7 @@ async function boot() {
     const devItem = new URLSearchParams(location.search).get("item");
     const devPage = new URLSearchParams(location.search).get("page");
     if (devPage === "home") goHome();
+    else if (devPage === "intake") { const src = new URLSearchParams(location.search).get("src"); goIntake(); if (src) intakePlan([src]); }
     else if (devPage === "structure") goStructure(new URLSearchParams(location.search).get("sel") || "");
     else if (devPage === "settings") goSettings();
     else if (devPage === "tools") goTools("sheets");
