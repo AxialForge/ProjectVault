@@ -102,3 +102,12 @@ test("change log is split by version heading", () => {
   assert.equal(log["0.2.0"].body, "- Added B\n- Added C");
   assert.equal(log["0.1.0"].body, "First.");
 });
+
+test("github slug and asset path", () => {
+  assert.equal(code.githubSlug("https://github.com/AxialForge/ProjectVault.git"), "AxialForge/ProjectVault");
+  assert.equal(code.githubSlug("git@github.com:AxialForge/pvp-uno.git"), "AxialForge/pvp-uno");
+  assert.equal(code.githubSlug("https://example.com/x/y.git"), "");
+  const p = code.assetPath("L", "App", "v1.0.0", "..\evil/setup.exe");
+  assert.ok(p.startsWith(path.join("L", code.DEST, "App", "_releases", "v1.0.0")));
+  assert.ok(!p.includes(".." + path.sep));
+});

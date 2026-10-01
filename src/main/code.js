@@ -348,4 +348,31 @@ async function releases(base, name) {
   return { releases: out, unreleased: { notes: head.trim(), commits: pending }, hasChangelog: !!text, hasGit: raw !== null };
 }
 
-module.exports = { releases, parseChangelog, safe, list, read, scan, backup, backupOne, detail, walk, detectStack, DEST, EXCLUDE_DIRS };
+// "https://github.com/Owner/Repo.git" or "git@github.com:Owner/Repo.git" -> "Owner/Repo"
+function githubSlug(remote) {
+  const m = /github\.com[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(remote || "");
+  return m ? m[1] + "/" + m[2] : "";
+}
+
+// Where downloaded release files are kept: inside the backup copy, so they
+// travel to the NAS. <Library>/_Code Projects/<name>/_releases/<tag>/<file>
+function assetPath(libRoot, name, tag, file) {
+  const clean = (s) => String(s).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-");
+  return path.join(libRoot, DEST, clean(name), "_releases", clean(tag), clean(file));
+}
+
+// Attach "have we already downloaded this" to the asset lists from GitHub.
+function markAssets(libRoot, name, byTag) {
+  for (const [tag, list] of Object.entries(byTag))
+    for (const a of list) {
+      const p = assetPath(libRoot, name, tag, a.name);
+      let have = false;
+      try {
+        have = fss.statSync(p).size === a.size;
+      } catch {}
+      a.saved = have ? p : "";
+    }
+  return byTag;
+}
+
+module.exports = { githubSlug, assetPath, markAssets, releases, parseChangelog, safe, list, read, scan, backup, backupOne, detail, walk, detectStack, DEST, EXCLUDE_DIRS };

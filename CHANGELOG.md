@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-09-30
+
+- Releases view lists the files attached to each GitHub release (installer and others) with size and download count. Download saves the file into the backup copy under `_releases/<tag>/`, so installers reach the NAS too; one button fetches every installer not yet saved. Public repositories only; nothing is sent but the request.
+
 ## [0.7.0] - 2026-09-30
 
 - Code file browser: open any code project and walk its folder tree inside the app. Built-in viewer for code and text (line numbers, copy), images, video, PDF, and STL, OBJ and 3MF models. Anything else opens in its own application. Switch between the source folder and the backup copy.

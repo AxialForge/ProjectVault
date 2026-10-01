@@ -298,6 +298,56 @@ ipcMain.handle("code:list", (_e, which, name, rel) => code.list(codeBase(which),
 ipcMain.handle("code:read", (_e, which, name, rel) => code.read(codeBase(which), name, rel));
 ipcMain.handle("code:openFile", async (_e, which, name, rel) => (await shell.openPath(code.safe(codeBase(which), name, rel))) || "");
 ipcMain.handle("code:reveal", (_e, which, name, rel) => shell.showItemInFolder(code.safe(codeBase(which), name, rel)));
+// Files attached to GitHub releases. Public repositories only (no token is
+// stored or sent). Fails quietly when offline.
+ipcMain.handle("code:assets", async (_e, name) => {
+  const remote = await new Promise((res) => require("node:child_process").execFile("git", ["-C", code.safe(codeRoot(), name), "remote", "get-url", "origin"], { windowsHide: true }, (err, out) => res(err ? "" : String(out).trim())));
+  const slug = code.githubSlug(remote);
+  if (!slug) return { ok: false, reason: "This project has no GitHub remote." };
+  try {
+    const r = await net.fetch(`https://api.github.com/repos/${slug}/releases?per_page=100`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "ProjectVault" } });
+    if (r.status === 404) return { ok: false, slug, reason: "the repository is private, so its release files cannot be listed" };
+    if (r.status === 403) return { ok: false, slug, reason: "GitHub rate limit reached, try again in an hour" };
+    if (!r.ok) return { ok: false, reason: "GitHub answered " + r.status };
+    const byTag = {};
+    for (const rel of await r.json()) byTag[rel.tag_name] = (rel.assets || []).map((a) => ({ name: a.name, size: a.size, url: a.browser_download_url, downloads: a.download_count }));
+    return { ok: true, slug, byTag: code.markAssets(need().root, name, byTag) };
+  } catch (err) {
+    return { ok: false, slug, reason: "could not reach GitHub" };
+  }
+});
+ipcMain.handle("code:download", async (_e, name, slug, tag, asset) => {
+  const prefix = `https://github.com/${slug}/releases/download/`;
+  if (!String(asset.url).startsWith(prefix)) throw new Error("Refusing to download from an unexpected address");
+  const dest = code.assetPath(need().root, name, tag, asset.name);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  const r = await net.fetch(asset.url, { headers: { "User-Agent": "ProjectVault" } });
+  if (!r.ok || !r.body) throw new Error("Download failed: " + r.status);
+  const tmp = dest + ".part";
+  const out = fs.createWriteStream(tmp);
+  const reader = r.body.getReader();
+  let got = 0, last = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      got += value.length;
+      if (!out.write(Buffer.from(value))) await new Promise((res) => out.once("drain", res));
+      if (Date.now() - last > 200) { last = Date.now(); send("progress", { label: "Downloading " + asset.name, done: Math.round(got / 1048576), total: Math.round(asset.size / 1048576), current: "MB" }); }
+    }
+    await new Promise((res, rej) => out.end((err) => (err ? rej(err) : res())));
+  } catch (err) {
+    out.destroy();
+    fs.rmSync(tmp, { force: true });
+    send("progress", null);
+    throw err;
+  }
+  send("progress", null);
+  if (asset.size && got !== asset.size) { fs.rmSync(tmp, { force: true }); throw new Error("Download incomplete"); }
+  fs.renameSync(tmp, dest);
+  return dest;
+});
+ipcMain.handle("code:showSaved", (_e, p) => { if (path.resolve(p).startsWith(path.resolve(need().root, code.DEST))) shell.showItemInFolder(p); });
 ipcMain.handle("code:releases", (_e, which, name) => code.releases(codeBase(which), name));
 ipcMain.handle("code:detail", (_e, name) => code.detail(codeRoot(), name));
 ipcMain.handle("code:open", (_e, which, name) => shell.openPath(which === "backup" ? path.join(need().root, code.DEST, name) : path.join(codeRoot(), name)));

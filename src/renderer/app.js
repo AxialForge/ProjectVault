@@ -1132,19 +1132,45 @@ async function renderReleases() {
     page.innerHTML = `<div class="empty">${esc(err.message)}</div>`;
     return;
   }
-  const p = (S.code.list || []).find((x) => x.name === B.name);
-  const gh = p?.git?.github ? p.git.remote.replace(/\.git$/, "").replace(/^git@github\.com:/, "https://github.com/") : "";
+  const A = B.which === "source" ? await api.codeAssets(B.name).catch(() => ({ ok: false, reason: "" })) : { ok: false, reason: "" };
+  if (!A.ok && /no GitHub remote/.test(A.reason || "")) A.reason = "";
+  const gh = A.slug ? "https://github.com/" + A.slug : "";
+  const assetRows = (tag) => {
+    const list = (A.ok && A.byTag[tag]) || [];
+    if (!list.length) return "";
+    return `<div class="rel-assets"><h4>Downloads</h4>${list.map((a, i) => `<div class="rel-asset" data-tag="${esc(tag)}" data-i="${i}"><span class="kind">${esc(extOf(a.name).toUpperCase() || "FILE")}</span><span class="nm mono">${esc(a.name)}</span><span class="dim small">${fmtBytes(a.size)} · ${a.downloads} download${a.downloads === 1 ? "" : "s"}</span><span class="spacer"></span>${a.saved ? `<span class="ok-badge small">saved in backup</span><button class="btn small" data-act="show">Show file</button>` : `<button class="btn small primary" data-act="get">Download</button>`}<button class="btn small" data-act="web">Open link</button></div>`).join("")}</div>`;
+  };
   const block = (title, sub, notes, commits, tag) => `<div class="card-sec rel">
       <div class="row"><h2 style="margin:0">${title}</h2><span class="dim small">${sub}</span><span class="spacer"></span>${tag && gh ? `<button class="btn small" data-gh="${esc(tag)}">Release page</button>` : ""}</div>
       ${notes ? `<div class="rel-notes">${mdLite(notes)}</div>` : ""}
       ${commits.length ? `<details ${notes ? "" : "open"}><summary class="small dim">${commits.length} commit${commits.length === 1 ? "" : "s"}${notes ? "" : " (no change log entry for this version)"}</summary><ul class="rel-commits">${commits.map((c) => "<li>" + esc(c) + "</li>").join("")}</ul></details>` : ""}
-      ${!notes && !commits.length ? '<div class="dim small">No notes recorded.</div>' : ""}</div>`;
+      ${!notes && !commits.length ? '<div class="dim small">No notes recorded.</div>' : ""}${tag ? assetRows(tag) : ""}</div>`;
   const un = r.unreleased.notes || r.unreleased.commits.length ? block("Unreleased", "work since the last release", r.unreleased.notes, r.unreleased.commits, "") : "";
   const list = r.releases.map((x) => block(esc(x.tag || x.version), [x.date ? fmtDate(x.date).replace(/, \d+:\d+.*/, "") : "", x.hash ? `<span class="mono">${esc(x.hash)}</span>` : "not tagged in git"].filter(Boolean).join(" · "), x.notes, x.commits, x.tag)).join("");
   page.innerHTML = `<div class="rel-wrap">
-    <div class="row" style="margin-bottom:10px"><b>${r.releases.length} release${r.releases.length === 1 ? "" : "s"}</b><span class="dim small">from ${[r.hasGit ? "git tags" : "", r.hasChangelog ? "CHANGELOG.md" : ""].filter(Boolean).join(" and ") || "nothing: this project has no git tags and no change log file"}${B.which === "backup" ? " (backup copy: change log only)" : ""}</span></div>
+    <div class="row" style="margin-bottom:10px"><b>${r.releases.length} release${r.releases.length === 1 ? "" : "s"}</b><span class="dim small">from ${[r.hasGit ? "git tags" : "", r.hasChangelog ? "CHANGELOG.md" : ""].filter(Boolean).join(" and ") || "nothing: this project has no git tags and no change log file"}${B.which === "backup" ? " (backup copy: change log only)" : ""}</span><span class="spacer"></span>${A.ok ? `<button class="btn small" id="rel-all">Download every installer not yet saved</button>` : A.reason ? `<span class="dim small">Downloads: ${esc(A.reason)}</span>` : ""}</div>
     ${un}${list || (un ? "" : '<div class="empty">No releases found.</div>')}</div>`;
   $$("[data-gh]", page).forEach((b) => (b.onclick = () => api.openExternal(gh + "/releases/tag/" + encodeURIComponent(b.dataset.gh))));
+  const fetchOne = async (tag, a) => { a.saved = await api.codeDownload(B.name, A.slug, tag, a); };
+  $$(".rel-asset", page).forEach((row) => {
+    const a = A.byTag[row.dataset.tag][+row.dataset.i];
+    $$("[data-act]", row).forEach((b) => (b.onclick = async () => {
+      if (b.dataset.act === "web") return api.openExternal(a.url);
+      if (b.dataset.act === "show") return api.codeShowSaved(a.saved);
+      b.disabled = true;
+      try { await fetchOne(row.dataset.tag, a); toast("Saved " + a.name, "ok"); renderReleases(); } catch (err) { progress(null); b.disabled = false; toast(err.message, "err"); }
+    }));
+  });
+  if ($("#rel-all")) $("#rel-all").onclick = async () => {
+    const want = Object.entries(A.byTag).flatMap(([tag, list]) => list.filter((a) => !a.saved && /\.(exe|msi|zip|dmg|appimage|deb|apk)$/i.test(a.name)).map((a) => [tag, a]));
+    if (!want.length) return toast("Every installer is already saved");
+    $("#rel-all").disabled = true;
+    let n = 0;
+    for (const [tag, a] of want) { try { await fetchOne(tag, a); n++; } catch (err) { toast(a.name + ": " + err.message, "err"); } }
+    progress(null);
+    toast(`Saved ${n} of ${want.length} files`, "ok");
+    renderReleases();
+  };
 }
 
 async function browseLoad(dir) {
