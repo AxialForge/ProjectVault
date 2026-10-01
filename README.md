@@ -19,6 +19,9 @@ one-way mirror to a NAS.
 - **Intake** takes a whole project dump, or your entire old NAS tree, and
   proposes projects, folders, versions and file sorting for you to review
   before anything is copied.
+- **Code** lists the software projects in a folder with their git state and
+  keeps a copy of each in the library, full git history included, so they
+  reach the NAS with everything else.
 - **Bill of materials** per project, seeded from what your assemblies
   reference, with vendor, part number, cost, link and totals; CSV export.
 - **Drop folder.** Point Settings at a watched folder; whatever lands there is

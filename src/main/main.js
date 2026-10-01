@@ -11,6 +11,7 @@ const health = require("./health");
 const exporter = require("./export");
 const sheets = require("./sheets");
 const intake = require("./intake");
+const code = require("./code");
 const { Watcher } = require("./watch");
 let watchState = { path: "", count: 0, sources: [] };
 const watcher = new Watcher({ onChange: (s) => { watchState = s; send("watch:state", s); } });
@@ -278,6 +279,22 @@ ipcMain.handle("intake:run", async (_e, planned, opts) => {
   return r;
 });
 ipcMain.handle("watch:state", () => watchState);
+const codeRoot = () => settings.get().codeRoot || "C:\\Project Folder";
+ipcMain.handle("code:scan", async () => {
+  const r = await code.scan(codeRoot(), need().root, (p) => send("progress", p));
+  send("progress", null);
+  return r;
+});
+ipcMain.handle("code:backup", async (_e, names) => {
+  const l = need();
+  const r = await code.backup(codeRoot(), names, l.root, { onProgress: (p) => send("progress", p) });
+  send("progress", null);
+  const copied = r.reduce((n, x) => n + x.copied, 0);
+  l.log("code.backup", `${r.length} project${r.length === 1 ? "" : "s"}, ${copied} files copied: ${names.slice(0, 6).join(", ")}${names.length > 6 ? "…" : ""}`);
+  return r;
+});
+ipcMain.handle("code:detail", (_e, name) => code.detail(codeRoot(), name));
+ipcMain.handle("code:open", (_e, which, name) => shell.openPath(which === "backup" ? path.join(need().root, code.DEST, name) : path.join(codeRoot(), name)));
 ipcMain.handle("bom:list", (_e, pid) => need().listBom(pid));
 ipcMain.handle("bom:save", (_e, row) => need().saveBomRow(row));
 ipcMain.handle("bom:delete", (_e, id) => need().deleteBomRow(id));

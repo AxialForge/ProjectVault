@@ -312,6 +312,17 @@ table.bom tr.done td { opacity: 0.55; }
 table.bom tr.done td:nth-child(3) input { text-decoration: line-through; }
 .watchcard { border-color: var(--accent-2); }
 
+/* ── code projects ────────────────────────────────────────── */
+table.bom.code td { padding: 7px 8px; }
+table.bom.code th[data-sort] { cursor: pointer; user-select: none; }
+table.bom.code th[data-sort]:hover { color: var(--text); }
+table.bom.code tbody tr { cursor: pointer; }
+table.bom.code tbody tr:hover td { background: var(--bg-2); }
+table.bom.code tbody tr.sel td { background: var(--bg-3); }
+table.bom.code .ell { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-detail { display: grid; grid-template-columns: 1.4fr 1fr 0.8fr; gap: 18px; margin-top: 12px; }
+#page-code .bom-wrap { flex: none; max-height: 52vh; }
+
 /* ── settings / tools ─────────────────────────────────────── */
 .settings { max-width: 860px; }
 .card-sec { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 14px; }

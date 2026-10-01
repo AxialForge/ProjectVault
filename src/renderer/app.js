@@ -112,6 +112,7 @@ async function goHome() {
         <button class="qa" data-qa="add"><span class="qi">⇩</span><span><b>Add files</b><small>${last ? "to " + esc(last.name) : "pick a project"}</small></span></button>
         <button class="qa" data-qa="backup"><span class="qi">⇪</span><span><b>Backup to NAS</b><small class="${backupCls}">${backupTxt}</small></span></button>
         <button class="qa" data-qa="sheet"><span class="qi">▤</span><span><b>Drawing sheet</b><small>title or divider PDF</small></span></button>
+        <button class="qa" data-qa="code"><span class="qi">&lt;&gt;</span><span><b>Code backup</b><small>projects made in Claude</small></span></button>
         <button class="qa" data-qa="intake"><span class="qi">⇩</span><span><b>Intake</b><small>dump a whole project</small></span></button>
       </div>
       ${S.watch.count ? `<div class="continue watchcard" id="watch-card"><div class="dim small">Drop folder</div><div class="row"><b style="font-size:16px">${S.watch.count} item${S.watch.count === 1 ? "" : "s"} waiting</b></div><div class="dim small mono" title="${esc(S.watch.path)}">${esc(S.watch.path.split(/[\\/]/).pop())}</div><button class="btn small primary" style="margin-top:8px;align-self:flex-start">Review →</button></div>` : ""}
@@ -140,6 +141,7 @@ async function goHome() {
     if (a === "new") newProject();
     else if (a === "backup") openBackup();
     else if (a === "intake") goIntake();
+    else if (a === "code") goCode();
     else if (a === "sheet") { if (last) S.project = await api.getProject(last.id); goTools("sheets"); }
     else if (a === "add") {
       if (!last) return toast("Open a project first, then add files to it");
@@ -949,6 +951,131 @@ async function intakeRun() {
   }
 }
 
+// ── code projects page ──────────────────────────────────────────
+S.code = { list: null, sort: "name", dir: 1, filter: "", stack: "", sel: new Set(), open: null };
+const CODE_STATE = { never: ["Never backed up", "bad-badge"], changed: ["Changed since backup", "warn-badge"], current: ["Up to date", "ok-badge"] };
+
+async function goCode(rescan = false) {
+  showPage("code");
+  $("#title").textContent = "Code";
+  $("#top-actions").innerHTML = `<button class="btn small" id="cd-rescan">Re-scan</button><button class="btn small primary" id="cd-all">Back up all changed</button>`;
+  $("#cd-rescan").onclick = () => goCode(true);
+  $("#cd-all").onclick = () => codeBackup(S.code.list.filter((p) => p.state !== "current").map((p) => p.name));
+  if (!S.code.list || rescan) {
+    $("#page-code").innerHTML = `<div class="empty">Scanning ${esc(S.settings.codeRoot || "C:\\Project Folder")}…</div>`;
+    try {
+      S.code.list = await api.codeScan();
+    } catch (err) {
+      progress(null);
+      $("#page-code").innerHTML = `<div class="empty">${esc(err.message)}<br><br>Set the code folder under Settings.</div>`;
+      return;
+    }
+    progress(null);
+  }
+  renderCode();
+}
+
+function codeRows() {
+  const C = S.code;
+  let list = C.list.filter((p) => (!C.stack || p.stack === C.stack) && (!C.filter || (p.name + " " + p.description + " " + (p.git.remote || "")).toLowerCase().includes(C.filter.toLowerCase())));
+  const key = { name: (p) => p.name.toLowerCase(), stack: (p) => p.stack, version: (p) => p.version, commit: (p) => p.git.commitDate || "", modified: (p) => p.modified, size: (p) => p.bytes, state: (p) => ["never", "changed", "current"].indexOf(p.state), git: (p) => (p.git.repo ? (p.git.github ? 2 : 1) : 0), dirty: (p) => (p.git.dirty || 0) + (p.git.unpushed || 0) }[C.sort];
+  return list.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * C.dir);
+}
+
+function renderCode() {
+  const C = S.code;
+  const page = $("#page-code");
+  const all = C.list;
+  const rows = codeRows();
+  const stacks = [...new Set(all.map((p) => p.stack))].sort();
+  const count = (s) => all.filter((p) => p.state === s).length;
+  const noRemote = all.filter((p) => !p.git.repo || !p.git.remote).length;
+  const th = (k, label, w) => `<th data-sort="${k}" style="${w ? "width:" + w + "px" : ""}">${label}${C.sort === k ? (C.dir > 0 ? " ▲" : " ▼") : ""}</th>`;
+  page.innerHTML = `
+    <div class="tiles">
+      <div class="tile"><div class="v">${all.length}</div><div class="k">code projects</div></div>
+      <div class="tile"><div class="v ${count("current") === all.length ? "ok-badge" : ""}">${count("current")}</div><div class="k">backed up and current</div></div>
+      <div class="tile"><div class="v ${count("changed") ? "warn-badge" : ""}">${count("changed")}</div><div class="k">changed since backup</div></div>
+      <div class="tile"><div class="v ${count("never") ? "bad-badge" : ""}">${count("never")}</div><div class="k">never backed up</div></div>
+      <div class="tile"><div class="v ${noRemote ? "warn-badge" : ""}">${noRemote}</div><div class="k">not on GitHub or any remote</div></div>
+      <div class="tile"><div class="v">${fmtBytes(all.reduce((n, p) => n + p.bytes, 0))}</div><div class="k">source size, without rebuildable folders</div></div>
+    </div>
+    <div class="toolbar">
+      <input type="text" id="cd-filter" placeholder="Filter by name, description or remote…" value="${esc(C.filter)}" style="max-width:320px" />
+      <select id="cd-stack" style="width:auto"><option value="">All stacks</option>${stacks.map((s) => `<option ${C.stack === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
+      <span class="spacer"></span>
+      <span class="muted small">${rows.length} shown · ${C.sel.size} selected</span>
+      <button class="btn" id="cd-sel" ${C.sel.size ? "" : "disabled"}>Back up selected</button>
+    </div>
+    <div class="bom-wrap"><table class="bom code"><thead><tr><th style="width:28px"><input type="checkbox" id="cd-allbox" style="width:auto" ${rows.length && rows.every((p) => C.sel.has(p.name)) ? "checked" : ""}></th>
+      ${th("name", "Project")}${th("stack", "Stack", 90)}${th("version", "Version", 80)}${th("git", "Git", 110)}${th("dirty", "Uncommitted / unpushed", 150)}${th("commit", "Last commit", 150)}${th("size", "Size", 90)}${th("state", "Backup", 170)}</tr></thead>
+      <tbody>${rows.map((p) => {
+        const g = p.git;
+        const gitCell = !g.repo ? '<span class="warn-badge">no git</span>' : !g.available ? "git unavailable" : g.github ? "GitHub" : g.remote ? "other remote" : '<span class="warn-badge">local only</span>';
+        const dirty = !g.repo || !g.available ? "-" : `${g.dirty ? `<span class="warn-badge">${g.dirty} uncommitted</span>` : "clean"}${g.unpushed ? ` · <span class="warn-badge">${g.unpushed} unpushed</span>` : ""}`;
+        return `<tr data-name="${esc(p.name)}" class="${C.open === p.name ? "sel" : ""}"><td><input type="checkbox" data-sel style="width:auto" ${C.sel.has(p.name) ? "checked" : ""}></td>
+          <td><b>${esc(p.name)}</b>${p.description ? `<div class="dim small ell">${esc(p.description)}</div>` : ""}</td><td><span class="kind">${esc(p.stack)}</span></td><td class="mono">${esc(p.version || g.tag || "")}</td>
+          <td>${gitCell}</td><td>${dirty}</td><td class="small">${g.commitDate ? fmtDate(g.commitDate) : fmtDate(p.modified)}</td><td class="mono">${fmtBytes(p.bytes)}</td>
+          <td><span class="${CODE_STATE[p.state][1]}">${CODE_STATE[p.state][0]}</span>${p.backup ? `<div class="dim small">${fmtDate(p.backup.finished)}</div>` : ""}</td></tr>`;
+      }).join("")}</tbody></table></div>
+    <div id="cd-detail"></div>
+    <p class="dim small">Copies go to <span class="mono">${esc(S.info.path)}\\_Code Projects\\&lt;project&gt;</span> and travel to the NAS with the normal Backup. Each copy holds the working files plus the full git history as one bundle file. Folders that can be rebuilt (node_modules, dist, build, virtual environments, caches) are left out. Nothing in the source folder is changed.</p>`;
+  $("#cd-filter").oninput = debounce((e) => { C.filter = e.target.value; renderCode(); const i = $("#cd-filter"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250);
+  $("#cd-stack").onchange = (e) => { C.stack = e.target.value; renderCode(); };
+  $("#cd-sel").onclick = () => codeBackup([...C.sel]);
+  $("#cd-allbox").onchange = (e) => { for (const p of rows) e.target.checked ? C.sel.add(p.name) : C.sel.delete(p.name); renderCode(); };
+  $$("th[data-sort]", page).forEach((h) => (h.onclick = () => { if (C.sort === h.dataset.sort) C.dir = -C.dir; else { C.sort = h.dataset.sort; C.dir = 1; } renderCode(); }));
+  $$("tr[data-name]", page).forEach((tr) => {
+    const name = tr.dataset.name;
+    $("[data-sel]", tr).onclick = (e) => { e.stopPropagation(); e.target.checked ? C.sel.add(name) : C.sel.delete(name); renderCode(); };
+    tr.onclick = () => { C.open = C.open === name ? null : name; renderCode(); };
+  });
+  if (C.open) renderCodeDetail(all.find((p) => p.name === C.open));
+}
+
+async function renderCodeDetail(p) {
+  if (!p) return;
+  const d = await api.codeDetail(p.name);
+  const g = p.git;
+  $("#cd-detail").innerHTML = `<div class="card-sec" style="margin-top:12px">
+    <div class="row"><h2 style="margin:0">${esc(p.name)}</h2><span class="spacer"></span>
+      <button class="btn small primary" id="cdd-backup">Back up now</button><button class="btn small" id="cdd-src">Open source folder</button><button class="btn small" id="cdd-dest" ${p.backup ? "" : "disabled"}>Open backup copy</button>${g.github ? `<button class="btn small" id="cdd-gh">Open on GitHub</button>` : ""}</div>
+    <div class="code-detail">
+      <div class="kv">
+        <div class="k">Source</div><div class="v mono">${esc(p.path)}</div>
+        <div class="k">Backup copy</div><div class="v mono">${esc(p.dest)}</div>
+        <div class="k">Remote</div><div class="v mono">${esc(g.remote || (g.repo ? "none (local repository only)" : "not a git repository"))}</div>
+        <div class="k">Branch and commit</div><div class="v">${g.repo && g.available ? `${esc(g.branch)} · <span class="mono">${esc((g.commit || "").slice(0, 8))}</span> · ${esc(g.subject || "")}` : "-"}</div>
+        <div class="k">Files</div><div class="v">${p.files} · ${fmtBytes(p.bytes)}</div>
+        <div class="k">Left out</div><div class="v">${p.skipped.length ? esc(p.skipped.join(", ")) : "nothing"}</div>
+        <div class="k">Last backup</div><div class="v">${p.backup ? `${fmtDate(p.backup.finished)} · ${p.backup.files} files${p.backup.bundle ? " · git history bundle included" : ""}` : "never"}</div>
+      </div>
+      <div><h3 style="margin-top:0">Recent commits</h3><div class="report" style="max-height:170px">${d.log.length ? d.log.map((l) => esc(l.join("  "))).join("\n") : "No git history."}</div></div>
+      <div><h3 style="margin-top:0">Top level</h3><div class="report" style="max-height:170px">${d.top.map((t) => esc((t.dir ? "▸ " : "  ") + t.name + (t.skipped ? "   (left out)" : ""))).join("\n")}</div></div>
+    </div></div>`;
+  $("#cdd-backup").onclick = () => codeBackup([p.name]);
+  $("#cdd-src").onclick = () => api.codeOpen("source", p.name);
+  $("#cdd-dest").onclick = () => api.codeOpen("backup", p.name);
+  if (g.github) $("#cdd-gh").onclick = () => api.openExternal(g.remote.replace(/\.git$/, "").replace(/^git@github\.com:/, "https://github.com/"));
+}
+
+async function codeBackup(names) {
+  if (!names.length) return toast("Everything is already backed up");
+  try {
+    const reports = await api.codeBackup(names);
+    progress(null);
+    const copied = reports.reduce((n, r) => n + r.copied, 0);
+    const errors = reports.flatMap((r) => r.errors.map((e) => r.name + ": " + e));
+    toast(`Backed up ${reports.length} project${reports.length === 1 ? "" : "s"}, ${copied} file${copied === 1 ? "" : "s"} copied`, errors.length ? "err" : "ok");
+    if (errors.length) modal(`<h2>Backup finished with errors</h2><div class="report">${errors.slice(0, 200).map(esc).join("\n")}</div><div class="foot"><button class="btn" data-close>Close</button></div>`, { wide: true });
+    S.code.sel.clear();
+    await goCode(true);
+  } catch (err) {
+    progress(null);
+    toast("Code backup failed: " + err.message, "err");
+  }
+}
+
 // ── settings page ──────────────────────────────────────────────
 async function goSettings() {
   showPage("settings");
@@ -959,6 +1086,7 @@ async function goSettings() {
     <div class="card-sec"><h2>Library</h2>
       <div class="field"><label>Library folder (local, the master copy)</label><div class="row"><input type="text" id="s-lib" value="${esc(s.libraryPath)}" /><button class="btn" id="s-lib-browse">Browse…</button><button class="btn" id="s-lib-open">Open</button></div></div>
       <div class="field"><label>NAS mirror folder (backup target)</label><div class="row"><input type="text" id="s-nas" value="${esc(s.nasPath)}" /><button class="btn" id="s-nas-browse">Browse…</button></div><span class="dim small">A UNC path like \\\\192.168.1.204\\share\\folder. Created if missing.</span></div>
+      <div class="field"><label>Code projects folder (scanned by the Code page)</label><div class="row"><input type="text" id="s-code" value="${esc(s.codeRoot || "")}" placeholder="C:\\Project Folder" /><button class="btn" id="s-code-browse">Browse…</button></div></div>
       <div class="field"><label>Drop folder (watched; anything placed here is queued for Intake)</label><div class="row"><input type="text" id="s-watch" value="${esc(s.watchPath || "")}" placeholder="e.g. \\\\192.168.1.204\\Apocrypha_Main_Pool\\Libary_Pool\\_Drop for ProjectVault" /><button class="btn" id="s-watch-browse">Browse…</button></div><span class="dim small">Imported items are moved into <span class="mono">_imported/&lt;date&gt;</span> inside it. Leave blank to turn off.</span></div>
       <label class="row" style="margin:0"><input type="checkbox" id="s-boq" ${s.backupOnQuit ? "checked" : ""} style="width:auto" /> Run backup when the app closes</label>
       <div class="row" style="margin-top:10px"><button class="btn primary" id="s-save">Save</button><span class="dim small">Last backup: ${s.lastBackup ? fmtDate(s.lastBackup) : "never"}</span></div>
@@ -983,11 +1111,12 @@ async function goSettings() {
   const P = $("#page-settings");
   $("#s-lib-browse", P).onclick = async () => { const p = await api.pickFolder({ title: "Choose the library folder", defaultPath: s.libraryPath }); if (p) $("#s-lib", P).value = p; };
   $("#s-lib-open", P).onclick = () => api.openPath("");
+  $("#s-code-browse", P).onclick = async () => { const p = await api.pickFolder({ title: "Choose the folder that holds your code projects", defaultPath: s.codeRoot }); if (p) $("#s-code", P).value = p; };
   $("#s-watch-browse", P).onclick = async () => { const p = await api.pickFolder({ title: "Choose the drop folder", defaultPath: s.watchPath }); if (p) $("#s-watch", P).value = p; };
   $("#s-nas-browse", P).onclick = async () => { const p = await api.pickFolder({ title: "Choose the NAS mirror folder", defaultPath: s.nasPath }); if (p) $("#s-nas", P).value = p; };
   $("#s-save", P).onclick = async () => {
     const libraryPath = $("#s-lib", P).value.trim();
-    S.settings = await api.setSettings({ nasPath: $("#s-nas", P).value.trim(), watchPath: $("#s-watch", P).value.trim(), backupOnQuit: $("#s-boq", P).checked });
+    S.settings = await api.setSettings({ nasPath: $("#s-nas", P).value.trim(), watchPath: $("#s-watch", P).value.trim(), codeRoot: $("#s-code", P).value.trim() || "C:\\Project Folder", backupOnQuit: $("#s-boq", P).checked });
     toast("Saved", "ok");
     if (libraryPath && libraryPath !== S.settings.libraryPath) await openLibrary(libraryPath);
   };
@@ -1130,6 +1259,7 @@ async function boot() {
   $("[data-nav=tools]").onclick = () => goTools();
   $("[data-nav=structure]").onclick = () => goStructure();
   $("[data-nav=intake]").onclick = goIntake;
+  $("[data-nav=code]").onclick = () => goCode();
   $("[data-nav=settings]").onclick = goSettings;
   $("#btn-new-project").onclick = newProject;
   $("#btn-backup").onclick = openBackup;
@@ -1170,6 +1300,7 @@ async function boot() {
     const devItem = new URLSearchParams(location.search).get("item");
     const devPage = new URLSearchParams(location.search).get("page");
     if (devPage === "home") goHome();
+    else if (devPage === "code") goCode();
     else if (devPage === "intake") { const src = new URLSearchParams(location.search).get("src"); goIntake(); if (src) intakePlan([src]); }
     else if (devPage === "structure") goStructure(new URLSearchParams(location.search).get("sel") || "");
     else if (devPage === "settings") goSettings();

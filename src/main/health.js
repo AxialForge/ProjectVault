@@ -12,7 +12,7 @@ function walk(dir, base, out) {
   for (const e of entries) {
     const full = path.join(dir, e.name);
     const rel = path.relative(base, full);
-    if (rel === ".projectvault" || rel.startsWith(".projectvault" + path.sep) || rel.startsWith("projectvault.db")) continue;
+    if (rel === "_Code Projects" || rel.startsWith("_Code Projects" + path.sep) || rel === ".projectvault" || rel.startsWith(".projectvault" + path.sep) || rel.startsWith("projectvault.db")) continue;
     if (e.isDirectory()) walk(full, base, out);
     else out.push(rel);
   }

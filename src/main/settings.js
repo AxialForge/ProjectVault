@@ -12,6 +12,7 @@ const DEFAULTS = {
   backupOnQuit: false,
   view: "grid",
   lastProjectId: null,
+  codeRoot: "C:\\Project Folder",
 };
 
 class Settings {

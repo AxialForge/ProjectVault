@@ -65,6 +65,7 @@ src/main/
     text.js        STEP, DXF, G-code, KiCad, plain text
     image.js       EXIF + nativeImage thumbnails
 src/main/
+  code.js          Code page: scan a folder of software projects (stack, git state), incremental copy into <Library>/_Code Projects/<name> plus `git bundle --all`; never writes to the source
   watch.js         chokidar watcher on settings.watchPath; emits watch:state; archive() after import
   intake.js        dump -> plan (pure, tested) -> run (through addFile); version parsing, junk rules, folder suggestion
   health.js        library consistency check (catalogue vs disk), read-only
@@ -104,6 +105,12 @@ matches its container (OLE, zip, text). Nothing else needs to change; the
 inspector renders whatever `meta` contains (nested objects become collapsible).
 
 ## Gotchas / constraints
+
+- **`_Code Projects/` in the library is not catalogued.** It is written by
+  `code.js`, skipped by `health.js`, and mirrored by `backup.js` like any other
+  library content. Each copy has `.pv-backup.json`; "changed" is decided from
+  newest source mtime, file count and the list of git refs. The bundle is only
+  rewritten when a ref moved.
 
 - **Meta keys starting with `_` are internal** (`_mesh` = derived STL filename
   in the thumb dir). `metaRows` hides them; extractors must not emit user

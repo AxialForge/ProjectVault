@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-09-30
+
+- Code page: scans a folder of software projects (default `C:\Project Folder`) and lists each with stack, version, git remote, uncommitted and unpushed work, last commit, size, and backup state. Sortable and filterable.
+- Code backup: copies each project into the library under `_Code Projects/`, with the full git history as one bundle file. Rebuildable folders (node_modules, dist, build, virtual environments, caches) are left out. Incremental; files removed from the source go to the library trash. The copies travel to the NAS with the normal backup.
+- Setting for the code projects folder; Home quick action.
+- Bill of materials seed skips identifier-named references.
+
 ## [0.5.0] - 2026-09-23
 
 - STEP and IGES files render in the 3D viewer and get real thumbnails (OpenCascade via WebAssembly, no native build). Files added before this release get a mesh after Settings → Re-read all files.
