@@ -293,6 +293,12 @@ ipcMain.handle("code:backup", async (_e, names) => {
   l.log("code.backup", `${r.length} project${r.length === 1 ? "" : "s"}, ${copied} files copied: ${names.slice(0, 6).join(", ")}${names.length > 6 ? "…" : ""}`);
   return r;
 });
+const codeBase = (which) => (which === "backup" ? path.join(need().root, code.DEST) : codeRoot());
+ipcMain.handle("code:list", (_e, which, name, rel) => code.list(codeBase(which), name, rel || ""));
+ipcMain.handle("code:read", (_e, which, name, rel) => code.read(codeBase(which), name, rel));
+ipcMain.handle("code:openFile", async (_e, which, name, rel) => (await shell.openPath(code.safe(codeBase(which), name, rel))) || "");
+ipcMain.handle("code:reveal", (_e, which, name, rel) => shell.showItemInFolder(code.safe(codeBase(which), name, rel)));
+ipcMain.handle("code:releases", (_e, which, name) => code.releases(codeBase(which), name));
 ipcMain.handle("code:detail", (_e, name) => code.detail(codeRoot(), name));
 ipcMain.handle("code:open", (_e, which, name) => shell.openPath(which === "backup" ? path.join(need().root, code.DEST, name) : path.join(codeRoot(), name)));
 ipcMain.handle("bom:list", (_e, pid) => need().listBom(pid));
@@ -328,9 +334,20 @@ app.whenReady().then(async () => {
     if (!lib) return new Response("no library", { status: 404 });
     const u = new URL(req.url);
     const rel = decodeURIComponent(u.pathname.replace(/^\/+/, ""));
-    const abs = u.host === "thumb" ? path.join(lib.thumbDir, rel) : lib.abs(rel);
-    const resolved = path.resolve(abs);
-    if (!resolved.startsWith(path.resolve(lib.root))) return new Response("forbidden", { status: 403 });
+    let resolved;
+    if (u.host === "code-source" || u.host === "code-backup") {
+      // read-only view of a code project file for the built-in browser
+      const [name, ...rest] = rel.split("/");
+      try {
+        resolved = code.safe(codeBase(u.host === "code-backup" ? "backup" : "source"), name, rest.join("/"));
+      } catch {
+        return new Response("forbidden", { status: 403 });
+      }
+    } else {
+      const abs = u.host === "thumb" ? path.join(lib.thumbDir, rel) : lib.abs(rel);
+      resolved = path.resolve(abs);
+      if (!resolved.startsWith(path.resolve(lib.root))) return new Response("forbidden", { status: 403 });
+    }
     const res = await net.fetch(pathToFileURL(resolved).toString());
     const headers = new Headers(res.headers);
     headers.set("Access-Control-Allow-Origin", "*");

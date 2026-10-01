@@ -22,6 +22,8 @@ one-way mirror to a NAS.
 - **Code** lists the software projects in a folder with their git state and
   keeps a copy of each in the library, full git history included, so they
   reach the NAS with everything else.
+- **Browse and releases.** Any code project opens in a built-in file browser
+  with a viewer, and a Releases view built from git tags and CHANGELOG.md.
 - **Bill of materials** per project, seeded from what your assemblies
   reference, with vendor, part number, cost, link and totals; CSV export.
 - **Drop folder.** Point Settings at a watched folder; whatever lands there is

@@ -77,3 +77,28 @@ test("git repository gets a bundle that can be cloned", async (t) => {
   const [r2] = await code.backup(root, ["Repo"], lib);
   assert.equal(r2.bundle, false);
 });
+
+test("browser: lists folders first, reads text, refuses binary and paths outside the project", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "pv-code-"));
+  mk(root, "App/src/a.js", "let a = 1;\r\nlet b = 2;\r\n");
+  mk(root, "App/node_modules/x/i.js", "x");
+  mk(root, "App/logo.bin", Buffer.from([0, 1, 2, 3, 0, 0]));
+  mk(root, "Other/secret.txt", "no");
+  const top = await code.list(root, "App", "");
+  assert.deepEqual(top.map((e) => [e.name, e.dir, !!e.skipped]), [["node_modules", true, true], ["src", true, false], ["logo.bin", false, false]]);
+  const t = await code.read(root, "App", "src/a.js");
+  assert.equal(t.binary, false);
+  assert.equal(t.text, "let a = 1;\nlet b = 2;\n");
+  assert.equal((await code.read(root, "App", "logo.bin")).binary, true);
+  assert.throws(() => code.safe(root, "App", "../Other/secret.txt"), /outside/);
+  assert.throws(() => code.safe(root, "", ""), /No project/);
+  await assert.rejects(() => code.list(root, "App", "../Other"), /outside/);
+});
+
+test("change log is split by version heading", () => {
+  const log = code.parseChangelog("# Changelog\n\n## [Unreleased]\n\n## [0.2.0] - 2026-09-11\n\n- Added B\n- Added C\n\n## 0.1.0 (2026-09-10)\n\nFirst.\n");
+  assert.deepEqual(Object.keys(log), ["0.2.0", "0.1.0"]);
+  assert.equal(log["0.2.0"].date, "2026-09-11");
+  assert.equal(log["0.2.0"].body, "- Added B\n- Added C");
+  assert.equal(log["0.1.0"].body, "First.");
+});

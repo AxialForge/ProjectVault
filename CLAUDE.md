@@ -106,6 +106,11 @@ inspector renders whatever `meta` contains (nested objects become collapsible).
 
 ## Gotchas / constraints
 
+- **Code browser file access goes through `code.safe()`.** Every path from the
+  window (`code:list`, `code:read`, `code:openFile`, and the
+  `lib://code-source/` and `lib://code-backup/` hosts) is resolved under the
+  project folder and refused if it escapes. Keep new handlers on that helper.
+
 - **`_Code Projects/` in the library is not catalogued.** It is written by
   `code.js`, skipped by `health.js`, and mirrored by `backup.js` like any other
   library content. Each copy has `.pv-backup.json`; "changed" is decided from

@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-09-30
+
+- Code file browser: open any code project and walk its folder tree inside the app. Built-in viewer for code and text (line numbers, copy), images, video, PDF, and STL, OBJ and 3MF models. Anything else opens in its own application. Switch between the source folder and the backup copy.
+- Releases view per code project: every git tag with its date and commit, the matching section of CHANGELOG.md, the commits in that release, an Unreleased block for work since the last tag, and a link to the GitHub release page.
+- Double-click a project on the Code page to browse it.
+
 ## [0.6.0] - 2026-09-30
 
 - Code page: scans a folder of software projects (default `C:\Project Folder`) and lists each with stack, version, git remote, uncommitted and unpushed work, last commit, size, and backup state. Sortable and filterable.

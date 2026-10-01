@@ -1029,6 +1029,7 @@ function renderCode() {
     const name = tr.dataset.name;
     $("[data-sel]", tr).onclick = (e) => { e.stopPropagation(); e.target.checked ? C.sel.add(name) : C.sel.delete(name); renderCode(); };
     tr.onclick = () => { C.open = C.open === name ? null : name; renderCode(); };
+    tr.ondblclick = () => goBrowse(name);
   });
   if (C.open) renderCodeDetail(all.find((p) => p.name === C.open));
 }
@@ -1039,7 +1040,7 @@ async function renderCodeDetail(p) {
   const g = p.git;
   $("#cd-detail").innerHTML = `<div class="card-sec" style="margin-top:12px">
     <div class="row"><h2 style="margin:0">${esc(p.name)}</h2><span class="spacer"></span>
-      <button class="btn small primary" id="cdd-backup">Back up now</button><button class="btn small" id="cdd-src">Open source folder</button><button class="btn small" id="cdd-dest" ${p.backup ? "" : "disabled"}>Open backup copy</button>${g.github ? `<button class="btn small" id="cdd-gh">Open on GitHub</button>` : ""}</div>
+      <button class="btn small primary" id="cdd-browse">Browse files</button><button class="btn small" id="cdd-rel">Releases</button><button class="btn small" id="cdd-backup">Back up now</button><button class="btn small" id="cdd-src">Open source folder</button><button class="btn small" id="cdd-dest" ${p.backup ? "" : "disabled"}>Open backup copy</button>${g.github ? `<button class="btn small" id="cdd-gh">Open on GitHub</button>` : ""}</div>
     <div class="code-detail">
       <div class="kv">
         <div class="k">Source</div><div class="v mono">${esc(p.path)}</div>
@@ -1054,6 +1055,8 @@ async function renderCodeDetail(p) {
       <div><h3 style="margin-top:0">Top level</h3><div class="report" style="max-height:170px">${d.top.map((t) => esc((t.dir ? "▸ " : "  ") + t.name + (t.skipped ? "   (left out)" : ""))).join("\n")}</div></div>
     </div></div>`;
   $("#cdd-backup").onclick = () => codeBackup([p.name]);
+  $("#cdd-browse").onclick = () => goBrowse(p.name);
+  $("#cdd-rel").onclick = () => { S.browse.mode = "releases"; goBrowse(p.name, "source", true); };
   $("#cdd-src").onclick = () => api.codeOpen("source", p.name);
   $("#cdd-dest").onclick = () => api.codeOpen("backup", p.name);
   if (g.github) $("#cdd-gh").onclick = () => api.openExternal(g.remote.replace(/\.git$/, "").replace(/^git@github\.com:/, "https://github.com/"));
@@ -1074,6 +1077,152 @@ async function codeBackup(names) {
     progress(null);
     toast("Code backup failed: " + err.message, "err");
   }
+}
+
+// ── code file browser ───────────────────────────────────────────
+const BROWSE_IMG = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "ico"]);
+const BROWSE_VIDEO = new Set(["mp4", "webm", "mov", "m4v"]);
+S.browse = { name: "", which: "source", open: new Set([""]), cache: {}, file: null, dispose: null };
+
+async function goBrowse(name, which = "source", keepMode = false) {
+  const B = S.browse;
+  if (B.dispose) { B.dispose(); B.dispose = null; }
+  Object.assign(B, { name, which, open: new Set([""]), cache: {}, file: null, mode: keepMode ? B.mode : "files" });
+  showPage("browse");
+  $("#title").textContent = "Code › " + name;
+  const p = (S.code.list || []).find((x) => x.name === name);
+  $("#top-actions").innerHTML = `<button class="btn small" id="br-back">← Code</button>
+    <div class="seg"><button data-w="source" class="${which === "source" ? "active" : ""}">Source folder</button><button data-w="backup" class="${which === "backup" ? "active" : ""}" ${p && !p.backup ? "disabled" : ""}>Backup copy</button></div>
+    <div class="seg" id="br-mode"><button data-m="files" class="${B.mode !== "releases" ? "active" : ""}">Files</button><button data-m="releases" class="${B.mode === "releases" ? "active" : ""}">Releases</button></div>
+    <button class="btn small" id="br-explorer">Open in Explorer</button>`;
+  $$("#br-mode button").forEach((b) => (b.onclick = () => { B.mode = b.dataset.m; goBrowse(name, B.which, true); }));
+  $("#br-back").onclick = () => goCode();
+  $("#br-explorer").onclick = () => api.codeOpen(B.which, name);
+  $$("#top-actions .seg button[data-w]").forEach((b) => (b.onclick = () => goBrowse(name, b.dataset.w, true)));
+  if (B.mode === "releases") return renderReleases();
+  $("#page-browse").innerHTML = `<div class="browse"><div class="br-tree" id="br-tree"></div><div class="br-view" id="br-view"><div class="empty">Pick a file on the left to look at it here.<br>Folders marked <span class="dim">left out</span> are not part of the backup copy because they can be rebuilt.</div></div></div>`;
+  await browseLoad("");
+  renderBrowseTree();
+}
+
+function mdLite(text) {
+  // small, safe Markdown: headings, bullets, bold, inline code
+  const inl = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, '<span class="mono">$1</span>');
+  let html = "", inList = false;
+  for (const ln of text.split("\n")) {
+    const b = /^\s*[-*]\s+(.*)/.exec(ln);
+    if (b) { if (!inList) { html += "<ul>"; inList = true; } html += "<li>" + inl(b[1]) + "</li>"; continue; }
+    if (inList && /^\s{2,}\S/.test(ln)) { html = html.replace(/<\/li>$/, " " + inl(ln.trim()) + "</li>"); continue; }
+    if (inList) { html += "</ul>"; inList = false; }
+    const h = /^#{3,}\s+(.*)/.exec(ln);
+    if (h) html += "<h4>" + inl(h[1]) + "</h4>";
+    else if (ln.trim()) html += "<p>" + inl(ln.trim()) + "</p>";
+  }
+  return html + (inList ? "</ul>" : "");
+}
+
+async function renderReleases() {
+  const B = S.browse;
+  const page = $("#page-browse");
+  page.innerHTML = `<div class="empty">Reading releases…</div>`;
+  let r;
+  try {
+    r = await api.codeReleases(B.which, B.name);
+  } catch (err) {
+    page.innerHTML = `<div class="empty">${esc(err.message)}</div>`;
+    return;
+  }
+  const p = (S.code.list || []).find((x) => x.name === B.name);
+  const gh = p?.git?.github ? p.git.remote.replace(/\.git$/, "").replace(/^git@github\.com:/, "https://github.com/") : "";
+  const block = (title, sub, notes, commits, tag) => `<div class="card-sec rel">
+      <div class="row"><h2 style="margin:0">${title}</h2><span class="dim small">${sub}</span><span class="spacer"></span>${tag && gh ? `<button class="btn small" data-gh="${esc(tag)}">Release page</button>` : ""}</div>
+      ${notes ? `<div class="rel-notes">${mdLite(notes)}</div>` : ""}
+      ${commits.length ? `<details ${notes ? "" : "open"}><summary class="small dim">${commits.length} commit${commits.length === 1 ? "" : "s"}${notes ? "" : " (no change log entry for this version)"}</summary><ul class="rel-commits">${commits.map((c) => "<li>" + esc(c) + "</li>").join("")}</ul></details>` : ""}
+      ${!notes && !commits.length ? '<div class="dim small">No notes recorded.</div>' : ""}</div>`;
+  const un = r.unreleased.notes || r.unreleased.commits.length ? block("Unreleased", "work since the last release", r.unreleased.notes, r.unreleased.commits, "") : "";
+  const list = r.releases.map((x) => block(esc(x.tag || x.version), [x.date ? fmtDate(x.date).replace(/, \d+:\d+.*/, "") : "", x.hash ? `<span class="mono">${esc(x.hash)}</span>` : "not tagged in git"].filter(Boolean).join(" · "), x.notes, x.commits, x.tag)).join("");
+  page.innerHTML = `<div class="rel-wrap">
+    <div class="row" style="margin-bottom:10px"><b>${r.releases.length} release${r.releases.length === 1 ? "" : "s"}</b><span class="dim small">from ${[r.hasGit ? "git tags" : "", r.hasChangelog ? "CHANGELOG.md" : ""].filter(Boolean).join(" and ") || "nothing: this project has no git tags and no change log file"}${B.which === "backup" ? " (backup copy: change log only)" : ""}</span></div>
+    ${un}${list || (un ? "" : '<div class="empty">No releases found.</div>')}</div>`;
+  $$("[data-gh]", page).forEach((b) => (b.onclick = () => api.openExternal(gh + "/releases/tag/" + encodeURIComponent(b.dataset.gh))));
+}
+
+async function browseLoad(dir) {
+  const B = S.browse;
+  if (!B.cache[dir]) B.cache[dir] = await api.codeList(B.which, B.name, dir);
+  return B.cache[dir];
+}
+
+function browseTreeHtml(dir, depth) {
+  const B = S.browse;
+  const list = B.cache[dir] || [];
+  return list.map((e) => {
+    const rel = dir ? dir + "/" + e.name : e.name;
+    const pad = `style="padding-left:${8 + depth * 14}px"`;
+    if (e.dir) {
+      const open = B.open.has(rel);
+      return `<div class="br-row br-dir ${e.skipped ? "dim" : ""}" data-dir="${esc(rel)}" ${pad}><span class="car">${open ? "▼" : "▶"}</span><span class="nm">${esc(e.name)}</span>${e.skipped ? '<span class="cnt">left out</span>' : ""}</div>${open ? browseTreeHtml(rel, depth + 1) : ""}`;
+    }
+    return `<div class="br-row br-file ${B.file === rel ? "sel" : ""} ${e.viewable ? "" : "dim"}" data-file="${esc(rel)}" ${pad} title="${e.viewable ? "" : "No built-in preview; opens in its own application"}"><span class="car"></span><span class="nm">${esc(e.name)}</span><span class="cnt">${fmtBytes(e.size)}</span></div>`;
+  }).join("") || `<div class="br-row dim" style="padding-left:${8 + depth * 14}px">(empty)</div>`;
+}
+
+function renderBrowseTree() {
+  const tree = $("#br-tree");
+  const top = tree.scrollTop;
+  tree.innerHTML = browseTreeHtml("", 0);
+  tree.scrollTop = top;
+  $$(".br-dir", tree).forEach((el) => (el.onclick = async () => {
+    const d = el.dataset.dir;
+    if (S.browse.open.has(d)) S.browse.open.delete(d);
+    else { S.browse.open.add(d); await browseLoad(d); }
+    renderBrowseTree();
+  }));
+  $$(".br-file", tree).forEach((el) => {
+    el.onclick = () => browseView(el.dataset.file);
+    el.ondblclick = () => api.codeOpenFile(S.browse.which, S.browse.name, el.dataset.file);
+  });
+}
+
+async function browseView(rel) {
+  const B = S.browse;
+  if (B.dispose) { B.dispose(); B.dispose = null; }
+  B.file = rel;
+  renderBrowseTree();
+  const view = $("#br-view");
+  const ext = extOf(rel);
+  const url = `lib://code-${B.which}/${encodeURIComponent(B.name)}/${rel.split("/").map(encodeURIComponent).join("/")}`;
+  const head = (extra = "") => `<div class="br-head"><b class="mono">${esc(rel)}</b><span class="spacer"></span>${extra}<button class="btn small" id="br-open">Open in its application</button><button class="btn small" id="br-reveal">Show in Explorer</button></div>`;
+  const wire = () => {
+    $("#br-open").onclick = () => api.codeOpenFile(B.which, B.name, rel).then((e) => e && toast(e, "err"));
+    $("#br-reveal").onclick = () => api.codeReveal(B.which, B.name, rel);
+  };
+  if (BROWSE_IMG.has(ext)) { view.innerHTML = head() + `<div class="br-media"><img src="${url}"></div>`; return wire(); }
+  if (BROWSE_VIDEO.has(ext)) { view.innerHTML = head() + `<div class="br-media"><video src="${url}" controls></video></div>`; return wire(); }
+  if (ext === "pdf") {
+    view.innerHTML = head(`<span class="dim small" id="br-pages"></span>`) + `<div class="br-media"><canvas></canvas></div>`;
+    wire();
+    viewer.renderPdfPage($("canvas", view), url, 1, 900).then((n) => ($("#br-pages").textContent = `page 1 of ${n}`)).catch((e) => ($(".br-media", view).innerHTML = `<div class="empty">Could not show this PDF: ${esc(e.message)}</div>`));
+    return;
+  }
+  if (viewer.canView3D(ext)) {
+    view.innerHTML = head(`<span class="dim small">drag to orbit · wheel to zoom</span>`) + `<div class="br-media"><div class="viewer" style="width:100%;height:100%"></div></div>`;
+    wire();
+    viewer.mount($(".viewer", view), url, ext, S.settings.theme !== "light").then((d) => (B.dispose = d)).catch((e) => ($(".br-media", view).innerHTML = `<div class="empty">Could not show this model: ${esc(e.message)}</div>`));
+    return;
+  }
+  const r = await api.codeRead(B.which, B.name, rel);
+  if (B.file !== rel) return;
+  if (r.binary) {
+    view.innerHTML = head() + `<div class="empty">This is a binary file (${fmtBytes(r.size)}) with no built-in preview.<br>Use <b>Open in its application</b>.</div>`;
+    return wire();
+  }
+  const lines = r.text.split("\n");
+  const nums = lines.map((_, i) => i + 1).join("\n");
+  view.innerHTML = head(`<span class="dim small">${lines.length} lines · ${fmtBytes(r.size)}${r.truncated ? " · showing the first " + fmtBytes(r.text.length) : ""}</span><button class="btn small" id="br-copy">Copy</button>`) +
+    `<div class="br-code"><pre class="ln">${nums}</pre><pre class="src">${esc(r.text)}</pre></div>`;
+  wire();
+  $("#br-copy").onclick = () => navigator.clipboard.writeText(r.text).then(() => toast("Copied", "ok"));
 }
 
 // ── settings page ──────────────────────────────────────────────
@@ -1301,6 +1450,7 @@ async function boot() {
     const devPage = new URLSearchParams(location.search).get("page");
     if (devPage === "home") goHome();
     else if (devPage === "code") goCode();
+    else if (devPage === "browse") { const q = new URLSearchParams(location.search); S.code.list = S.code.list || []; if (q.get("tab") === "releases") S.browse.mode = "releases"; await goBrowse(q.get("sel"), "source", true); if (q.get("src")) { const parts = q.get("src").split("/"); for (let i = 1; i < parts.length; i++) { const d = parts.slice(0, i).join("/"); S.browse.open.add(d); await browseLoad(d); } await browseView(q.get("src")); } }
     else if (devPage === "intake") { const src = new URLSearchParams(location.search).get("src"); goIntake(); if (src) intakePlan([src]); }
     else if (devPage === "structure") goStructure(new URLSearchParams(location.search).get("sel") || "");
     else if (devPage === "settings") goSettings();

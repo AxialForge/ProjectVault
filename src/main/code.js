@@ -252,4 +252,100 @@ async function detail(root, name) {
   return { log: log ? log.split("\n").map((l) => l.split("\t")) : [], top, readme };
 }
 
-module.exports = { scan, backup, backupOne, detail, walk, detectStack, DEST, EXCLUDE_DIRS };
+const VIEW_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "ico", "mp4", "webm", "mov", "m4v", "pdf", "stl", "obj", "3mf"]);
+const BINARY_EXT = new Set(["exe", "dll", "node", "wasm", "zip", "7z", "rar", "gz", "tar", "bin", "pak", "asar", "ico", "ttf", "otf", "woff", "woff2", "db", "sqlite", "sqlite3", "pyc", "class", "jar", "apk", "aab", "so", "dylib", "o", "a", "lib", "pdb", "bundle", "blockmap", "docx", "xlsx", "pptx", "psd", "mp3", "wav", "flac", "avi", "mkv", "heic", "tif", "tiff", "f3d", "sldprt", "sldasm", "ipt", "iam", "step", "stp"]);
+
+// Resolve <base>/<name>/<rel> and refuse anything that escapes the project folder.
+function safe(base, name, rel = "") {
+  const root = path.resolve(base, name);
+  const p = path.resolve(root, rel);
+  if (p !== root && !p.startsWith(root + path.sep)) throw new Error("Path is outside the project");
+  if (path.resolve(base) === root) throw new Error("No project given");
+  return p;
+}
+
+async function list(base, name, rel) {
+  const dir = safe(base, name, rel);
+  const ents = await fs.readdir(dir, { withFileTypes: true });
+  const out = [];
+  for (const e of ents) {
+    if (e.isDirectory()) out.push({ name: e.name, dir: true, skipped: EXCLUDE_DIRS.has(e.name) });
+    else if (e.isFile()) {
+      let size = 0;
+      try {
+        size = (await fs.stat(path.join(dir, e.name))).size;
+      } catch {}
+      const ext = (e.name.includes(".") ? e.name.split(".").pop() : "").toLowerCase();
+      out.push({ name: e.name, dir: false, size, viewable: VIEW_EXT.has(ext) || !BINARY_EXT.has(ext) });
+    }
+  }
+  return out.sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+// Text of a file for the built-in viewer. Binary files are reported, not returned.
+async function read(base, name, rel, limit = 600000) {
+  const p = safe(base, name, rel);
+  const st = await fs.stat(p);
+  const fh = await fs.open(p, "r");
+  try {
+    const buf = Buffer.alloc(Math.min(st.size, limit));
+    await fh.read(buf, 0, buf.length, 0);
+    const probe = buf.subarray(0, 8000);
+    let odd = 0;
+    for (const b of probe) if (b === 0) { odd = Infinity; break; } else if (b < 9 || (b > 13 && b < 32)) odd++;
+    if (odd > probe.length * 0.02) return { binary: true, size: st.size };
+    const utf16 = buf[0] === 0xff && buf[1] === 0xfe;
+    return { binary: false, size: st.size, truncated: st.size > limit, text: buf.toString(utf16 ? "utf16le" : "utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n") };
+  } finally {
+    await fh.close();
+  }
+}
+
+// Split a CHANGELOG.md into { version: { date, body } } by its "## [1.2.3] - date" headings.
+function parseChangelog(text) {
+  const out = {};
+  const re = /^##\s+\[?v?(\d+\.\d+\.\d+[^\]\s]*)\]?[ \t]*(?:[-–—(][ \t]*([0-9]{4}-[0-9]{2}-[0-9]{2})\)?)?.*$/gm;
+  const marks = [];
+  let m;
+  while ((m = re.exec(text))) marks.push({ version: m[1], date: m[2] || "", start: m.index, bodyStart: re.lastIndex });
+  marks.forEach((k, i) => {
+    const end = i + 1 < marks.length ? marks[i + 1].start : text.length;
+    out[k.version] = { date: k.date, body: text.slice(k.bodyStart, end).replace(/^\s*\n/, "").trimEnd() };
+  });
+  return out;
+}
+
+// Every release of a project: git tags (newest first) joined with the
+// matching CHANGELOG section; commit subjects since the previous tag as a
+// fallback. Works offline; nothing is fetched.
+async function releases(base, name) {
+  const dir = safe(base, name);
+  let text = "";
+  for (const f of ["CHANGELOG.md", "changelog.md", "CHANGES.md", "HISTORY.md"]) {
+    try {
+      text = await fs.readFile(path.join(dir, f), "utf8");
+      break;
+    } catch {}
+  }
+  const log = parseChangelog(text);
+  const raw = fss.existsSync(path.join(dir, ".git")) ? await git(dir, ["for-each-ref", "refs/tags", "--sort=creatordate", "--format=%(refname:short)%09%(creatordate:iso-strict)%09%(objectname:short)%09%(subject)"]) : null;
+  const tags = raw ? raw.split("\n").filter(Boolean).map((l) => { const [tag, date, hash, subject] = l.split("\t"); return { tag, date, hash, subject }; }) : [];
+  const out = [];
+  const used = new Set();
+  for (let i = 0; i < tags.length; i++) {
+    const t = tags[i];
+    const version = t.tag.replace(/^v/i, "");
+    const range = i ? `${tags[i - 1].tag}..${t.tag}` : t.tag;
+    const commits = ((await git(dir, ["log", range, "--format=%s", "-40"])) || "").split("\n").filter(Boolean);
+    used.add(version);
+    out.push({ version, tag: t.tag, date: t.date, hash: t.hash, subject: t.subject, notes: log[version]?.body || "", commits });
+  }
+  for (const [version, v] of Object.entries(log)) if (!used.has(version)) out.push({ version, tag: "", date: v.date, hash: "", subject: "", notes: v.body, commits: [] });
+  const key = (v) => v.split(/[.\-+]/).map((x) => (/^\d+$/.test(x) ? x.padStart(8, "0") : x)).join(".");
+  out.sort((a, b) => (key(a.version) < key(b.version) ? 1 : -1));
+  const head = (text.match(/^##\s+\[?Unreleased\]?.*\n([\s\S]*?)(?=^##\s|\Z)/im) || [])[1] || "";
+  const pending = tags.length ? ((await git(dir, ["log", `${tags[tags.length - 1].tag}..HEAD`, "--format=%s", "-40"])) || "").split("\n").filter(Boolean) : [];
+  return { releases: out, unreleased: { notes: head.trim(), commits: pending }, hasChangelog: !!text, hasGit: raw !== null };
+}
+
+module.exports = { releases, parseChangelog, safe, list, read, scan, backup, backupOne, detail, walk, detectStack, DEST, EXCLUDE_DIRS };
