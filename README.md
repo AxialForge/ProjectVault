@@ -1,14 +1,12 @@
 # ProjectVault
 
-Every part, every version, one place.
+<img src="docs/images/icon.png" width="96" align="right" alt="ProjectVault icon">
 
-![Home dashboard](docs/screenshots/home.png)
+ProjectVault is **a personal project library for makers**: a Windows desktop app that holds CAD files (Fusion 360, SolidWorks, Inventor, FreeCAD), meshes and slicer files (STL, OBJ, 3MF, G-code), electronics (KiCad), photos, videos and documents, sorted by project, with version history, notes, custom fields, previews and a one-way mirror to a NAS. Every part, every version, one place.
 
-ProjectVault is a personal project library for makers: a Windows desktop app that
-holds CAD files (Fusion 360, SolidWorks, Inventor, FreeCAD), meshes and slicer
-files (STL, OBJ, 3MF, G-code), electronics (KiCad), photos, videos, and documents,
-sorted by project, with version history, notes, custom fields, previews, and a
-one-way mirror to a NAS.
+**[Website](https://axialforge.github.io/ProjectVault/)** · **[Download the latest version](https://github.com/AxialForge/ProjectVault/releases/latest)** · [Releases](https://github.com/AxialForge/ProjectVault/releases)
+
+![Home dashboard](docs/images/home.png)
 
 ## How it works
 
