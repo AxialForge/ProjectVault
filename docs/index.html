@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ProjectVault: every part, every version, one place</title>
+<meta name="description" content="ProjectVault is a free, open-source Windows project library for makers. It keeps CAD, meshes, slicer files, electronics, photos and documents sorted by project, with version history, previews, search and a one-way NAS mirror.">
+<link rel="icon" href="images/icon.png">
+<link rel="stylesheet" href="assets/site.css?v=0.7.1">
+</head>
+<body>
+
+<header class="top">
+  <div class="in">
+    <a class="brand" href="./"><img src="images/icon.png" alt="">ProjectVault</a>
+    <nav aria-label="Site">
+      <a href="#features">Features</a>
+      <a href="#how" class="opt">How it works</a>
+      <a href="#install">Install</a>
+      <a href="releases.html">Releases</a>
+      <a href="https://github.com/AxialForge/ProjectVault">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="hero">
+  <div class="in">
+    <div>
+      <img class="appicon" src="images/icon.png" alt="ProjectVault app icon">
+      <h1>Every part, every version, one place.</h1>
+      <p class="lede">ProjectVault is a project library for makers. It holds your Fusion 360, SolidWorks, Inventor and FreeCAD files, STL and 3MF meshes, G-code, KiCad boards, photos, videos and documents, sorted by project, with version history, notes, previews read straight from the files, and a one-way mirror to your NAS.</p>
+      <div class="cta">
+        <a class="btn pri" href="https://github.com/AxialForge/ProjectVault/releases/latest">Download for Windows</a>
+        <a class="btn ghost" href="#install">How to install</a>
+      </div>
+      <p class="meta">Free and open source (MIT) · Windows 10/11 · <a href="releases.html" style="color:#fff">All versions</a></p>
+    </div>
+    <img class="shot" src="images/home.png" alt="ProjectVault home dashboard">
+  </div>
+</section>
+
+<section class="band" id="features">
+  <div class="in">
+    <span class="tag">Features</span>
+    <h2>Built for CAD and the shop</h2>
+    <div class="feature">
+  <div class="text">
+    <h3>Previews from inside the files</h3>
+    <p>ProjectVault reads the thumbnail embedded in <code>.f3d</code>, <code>.ipt</code>/<code>.iam</code>, <code>.sldprt</code>/<code>.sldasm</code>, <code>.FCStd</code>, <code>.3mf</code> and slicer G-code. STL, OBJ, 3MF and STEP open in a 3D viewer you can rotate. PDFs show page one, videos a frame.</p>
+  </div>
+  <img class="shot" src="images/project-3d-viewer.png" alt="Project view with the 3D viewer" loading="lazy">
+</div>
+<div class="feature flip">
+  <div class="text">
+    <h3>Versions without the clutter</h3>
+    <p>Add a file with the same name again and it becomes v2; the old copy moves to <code>_versions/</code>. Each version can carry a note. Files keep their original names at the top of the project folder, so CAD assemblies still find their parts.</p>
+  </div>
+  <img class="shot" src="images/project-fusion.png" alt="Fusion 360 file with version timeline" loading="lazy">
+</div>
+<div class="feature">
+  <div class="text">
+    <h3>Data pulled out for you</h3>
+    <p>Beside your own notes sits read-only data from the file: bounding size, triangle count, STEP author and product names, EXIF, KiCad footprints, print time from G-code and more. Assemblies are flagged when a referenced part is missing.</p>
+  </div>
+  <img class="shot" src="images/step-viewer.png" alt="STEP file in the 3D viewer" loading="lazy">
+</div>
+<div class="feature flip">
+  <div class="text">
+    <h3>A bill of materials per project</h3>
+    <p>Seed it from what your assemblies reference, then add vendor, part number, cost and link. Tick rows off as they arrive, see the total, and export to CSV.</p>
+  </div>
+  <img class="shot" src="images/bom.png" alt="Bill of materials tab" loading="lazy">
+</div>
+
+  </div>
+</section>
+
+<section class="band alt" id="more">
+  <div class="in">
+    <span class="tag">Everything else</span>
+    <h2>What else it does</h2>
+    <div class="grid g3">
+<div class="card"><h3>Intake</h3><p>Drop a whole project dump, or your old NAS tree, and review the proposed projects, folders and versions before anything is copied.</p></div>
+<div class="card"><h3>Folders as deep as you like</h3><p><code>Furniture › 2nd Bedroom › Main Shelf</code>. Build and rearrange the tree by drag and drop; disk folders follow.</p></div>
+<div class="card"><h3>Search everything</h3><p>Names, tags, notes, custom fields, extracted data, and the text inside PDFs and Office files.</p></div>
+<div class="card"><h3>Code projects too</h3><p>Keeps a copy of each software project with its full git history, plus a file browser and a releases view.</p></div>
+<div class="card"><h3>Drop folder</h3><p>Point Settings at a watched folder. Whatever lands there is queued for Intake.</p></div>
+<div class="card"><h3>Drawing Sheets</h3><p>Title pages and section dividers for drawing sets as PDFs, Letter or Ledger, added straight into a project.</p></div>
+<div class="card"><h3>Export a project</h3><p>A zip with every file, older versions, thumbnails, a <code>project.json</code> and a README.</p></div>
+<div class="card"><h3>Status and progress</h3><p>Each project has a status, progress, tags, description, notes, custom fields and a history log.</p></div>
+<div class="card"><h3>Light and dark</h3><p>Theme and accent colour, and a layout that moves the preview below the file grid.</p></div>
+</div>
+
+  </div>
+</section>
+
+<section class="band" id="how">
+  <div class="in">
+    <span class="tag">How it works</span>
+    <h2>What happens behind the scenes</h2>
+    <div class="grid g2">
+<div class="card"><h3>Your library is one folder</h3><p>Every file you add is copied in, never linked. The catalogue lives inside the same folder, so copying the folder is a complete backup.</p></div>
+<div class="card"><h3>One-way mirror to your NAS</h3><p>Backup copies new and changed files to a mirror folder. The NAS is only touched when you back up (or on quit, if you turn that on).</p></div>
+<div class="card"><h3>Nothing is ever destroyed</h3><p>Deleting needs a reason. The file goes to the library's trash, and at the next backup its NAS copy moves to a dated <code>_Deleted/</code> folder with a log entry.</p></div>
+<div class="card"><h3>Works offline</h3><p>Everything runs on your PC. The only network call is the update check.</p></div>
+</div>
+<h3>Formats it understands</h3>
+<div class="scroll">
+<table class="tbl">
+<thead><tr><th>Kind</th><th>Extensions</th><th>Preview</th></tr></thead>
+<tbody>
+<tr><td>CAD part / assembly</td><td>sldprt, sldasm, ipt, iam, f3d, f3z, FCStd</td><td>Embedded thumbnail</td></tr>
+<tr><td>Exchange</td><td>step, stp, iges, igs</td><td>3D viewer</td></tr>
+<tr><td>Mesh</td><td>stl, obj, 3mf</td><td>3D viewer</td></tr>
+<tr><td>Drawing</td><td>slddrw, idw, dxf</td><td>Thumbnail</td></tr>
+<tr><td>Electronics</td><td>kicad_pcb, kicad_sch</td><td>Icon, with board data</td></tr>
+<tr><td>G-code</td><td>gcode, gco, nc</td><td>Slicer thumbnail</td></tr>
+<tr><td>Photo / video</td><td>jpg, png, heic, tif, mp4, mov, mkv…</td><td>Image or frame</td></tr>
+<tr><td>Document</td><td>pdf, docx, xlsx, pptx, txt, md, csv</td><td>Page one, text for search</td></tr>
+</tbody>
+</table>
+</div>
+<p>Anything else is catalogued with a generic icon and file stats.</p>
+
+  </div>
+</section>
+
+<section class="band alt" id="screens">
+  <div class="in">
+    <span class="tag">Tools</span>
+    <h2>Drawing Sheets</h2>
+    <div class="feature">
+  <div class="text">
+    <h3>Title pages and dividers for drawing sets</h3>
+    <p>Fill in the project, title, revision and sheet count and get a matching title page or section divider as a PDF, Letter or Ledger, with a live preview. Save it anywhere or add it straight into a project, where it gets versions like any other file.</p>
+  </div>
+  <img class="shot" src="images/tools-drawing-sheets.png" alt="Drawing Sheets add-in" loading="lazy">
+</div>
+
+  </div>
+</section>
+
+<section class="band" id="install">
+  <div class="in">
+    <span class="tag">Install</span>
+    <h2>Install</h2>
+    <div class="grid g2">
+<div>
+<h3>On Windows</h3>
+<ol class="steps">
+  <li>Download <code>projectvault-&lt;version&gt;-setup.exe</code> from the <a href="https://github.com/AxialForge/ProjectVault/releases/latest">latest release</a>.</li>
+  <li>Run it. It installs per-user with no wizard. The build isn't code-signed, so SmartScreen may ask you to choose <em>More info → Run anyway</em>.</li>
+  <li>On first launch, pick a folder for the library (a local disk is best). Set the NAS mirror path under Settings.</li>
+</ol>
+</div>
+<div>
+<h3>Run from source</h3>
+<pre><code>npm install
+npm run vendor
+npm run dev
+npm test
+npm run dist</code></pre>
+<p>No native modules: SQLite runs as WebAssembly, so there's nothing to compile.</p>
+</div>
+</div>
+
+  </div>
+</section>
+
+<section class="band alt" id="faq">
+  <div class="in">
+    <span class="tag">Questions</span>
+    <h2>Questions</h2>
+    <details><summary>Is ProjectVault free?</summary><p>Yes. Free and open source under the MIT licence.</p></details>
+<details><summary>Do I need Fusion 360 or SolidWorks installed?</summary><p>No. Thumbnails and data are read straight out of the files.</p></details>
+<details><summary>Does it move or rename my original files?</summary><p>No. Files are copied into the library; your originals stay where they were.</p></details>
+<details><summary>How do I back it up?</summary><p>Use Backup to NAS, or copy the library folder. The catalogue is inside it.</p></details>
+<details><summary>What happens when I delete something?</summary><p>It goes to the library's trash with the reason you gave, and its NAS copy is moved to a dated <code>_Deleted/</code> folder at the next backup. Nothing is destroyed.</p></details>
+<details><summary>Where do I report a problem?</summary><p>Open an issue on <a href="https://github.com/AxialForge/ProjectVault/issues">GitHub</a>.</p></details>
+
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="in">
+    <span>ProjectVault · MIT licence · © 2026 AxialForge</span>
+    <a href="releases.html">Releases</a>
+    <a href="https://github.com/AxialForge/ProjectVault">Source code</a>
+    <a href="https://github.com/AxialForge/ProjectVault/blob/main/CHANGELOG.md">Changelog</a>
+    <a href="https://github.com/AxialForge/ProjectVault/issues">Report a problem</a>
+    <span class="r">This site uses no cookies, trackers or outside fonts.</span>
+  </div>
+</footer>
+</body>
+</html>
